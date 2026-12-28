@@ -1,0 +1,67 @@
+# HomeTogether – ERD
+
+Sơ đồ dưới đây mô tả các quan hệ chính. Các bảng lịch sử/audit và một số bảng phụ trợ được lược bớt khỏi sơ đồ tổng quan để dễ đọc; xem `db-schema.md` để biết đầy đủ.
+
+```mermaid
+erDiagram
+    USERS ||--o{ AUTH_IDENTITIES : authenticates_with
+    USERS ||--o{ EMAIL_VERIFICATION_TOKENS : verifies_email
+    USERS ||--o{ PASSWORD_RESET_TOKENS : resets_password
+    USERS ||--o{ USER_SESSIONS : opens
+    USERS ||--o{ LOGIN_HISTORY : records
+    USER_SESSIONS ||--o{ LOGIN_HISTORY : associated_with
+    USERS ||--o{ FAMILY_MEMBERS : joins
+    FAMILIES ||--o{ FAMILY_MEMBERS : has
+    FAMILIES ||--o{ FAMILY_INVITATIONS : sends
+    USERS ||--o{ FAMILY_INVITATIONS : receives
+
+    FAMILIES ||--o{ FINANCE_CATEGORIES : owns
+    FAMILIES ||--o{ FINANCE_TRANSACTIONS : records
+    FINANCE_CATEGORIES ||--o{ FINANCE_TRANSACTIONS : classifies
+    FINANCE_TRANSACTIONS ||--o{ TRANSACTION_CONTRIBUTORS : has
+    USERS ||--o{ TRANSACTION_CONTRIBUTORS : contributes
+    FAMILIES ||--o{ FAMILY_BUDGETS : sets
+    FAMILIES ||--o{ SAVINGS_GOALS : tracks
+
+    FAMILIES ||--o{ FAMILY_EVENTS : schedules
+    FAMILY_EVENTS ||--o{ EVENT_PARTICIPANTS : includes
+    USERS ||--o{ EVENT_PARTICIPANTS : attends
+    FAMILIES ||--o{ FAMILY_TASKS : assigns
+    USERS ||--o{ FAMILY_TASKS : assigned_to
+
+    USERS ||--o{ MEMORIES : creates
+    USERS ||--o{ MEMORY_ALBUMS : creates
+    MEMORY_ALBUMS ||--o{ ALBUM_MEDIA : contains
+    MEDIA_FILES ||--o{ ALBUM_MEDIA : attached
+    MEMORIES ||--o{ MEMORY_MEDIA : contains
+    MEDIA_FILES ||--o{ MEMORY_MEDIA : attached
+    MEMORIES ||--o{ MEMORY_CUSTOM_VIEWERS : grants
+    USERS ||--o{ MEMORY_CUSTOM_VIEWERS : can_view
+
+    USERS ||--o{ GENEALOGIES : creates
+    USERS ||--o{ GENEALOGIES : owns
+    GENEALOGIES ||--o{ GENEALOGY_FAMILIES : links
+    FAMILIES ||--o{ GENEALOGY_FAMILIES : participates
+    GENEALOGY_FAMILIES ||--o{ GENEALOGY_FAMILY_MEMBERS : grants
+    USERS ||--o{ GENEALOGY_FAMILY_MEMBERS : receives
+
+    GENEALOGIES ||--o{ GENEALOGY_PERSONS : contains
+    GENEALOGIES ||--o{ GENEALOGY_BRANCHES : groups
+    GENEALOGY_BRANCHES ||--o{ GENEALOGY_BRANCH_PERSONS : contains
+    GENEALOGY_PERSONS ||--o{ GENEALOGY_BRANCH_PERSONS : belongs
+    GENEALOGY_PERSONS ||--o{ GENEALOGY_RELATIONSHIPS : source
+    GENEALOGY_PERSONS ||--o{ GENEALOGY_RELATIONSHIPS : target
+    GENEALOGY_PERSONS ||--o{ GENEALOGY_NOTES : has
+    GENEALOGIES ||--o{ GENEALOGY_EVENTS : records
+
+    GENEALOGY_BRANCHES ||--o{ GENEALOGY_VOTES : targeted_by
+    GENEALOGIES ||--o{ GENEALOGY_VOTES : opens
+    GENEALOGY_VOTES ||--o{ GENEALOGY_VOTE_ELECTORATES : snapshots
+    GENEALOGY_VOTES ||--o{ GENEALOGY_VOTE_BALLOTS : receives
+    GENEALOGIES ||--o{ GENEALOGY_TRASH_ITEMS : stores
+    GENEALOGIES ||--o{ GENEALOGY_OWNER_HISTORIES : transfers
+    GENEALOGIES ||--o{ GENEALOGY_SUCCESSION_REQUESTS : considers
+
+    USERS ||--o{ NOTIFICATIONS : receives
+    USERS ||--o{ AUDIT_LOGS : acts
+```
