@@ -346,7 +346,7 @@ export const FinanceGoalsPage: React.FC = () => {
       setNewContribNote('');
       setShowAddContribModal(false);
       await Promise.all([load(), loadContributions(contribGoal.id)]);
-      toast.push('success', 'Đã ghi nhận khoản đóng góp.');
+      toast.push('success', t('finance.contribCreated'));
     } catch (err) {
       toast.push('error', err instanceof Error ? err.message : t('family.actionError'));
     } finally {
@@ -366,7 +366,7 @@ export const FinanceGoalsPage: React.FC = () => {
       });
       setEditingContrib(null);
       await Promise.all([load(), loadContributions(contribGoal.id)]);
-      toast.push('success', 'Đã cập nhật khoản đóng góp.');
+      toast.push('success', t('finance.contribUpdated'));
     } catch (err) {
       toast.push('error', err instanceof Error ? err.message : t('family.actionError'));
     }
@@ -377,7 +377,7 @@ export const FinanceGoalsPage: React.FC = () => {
     try {
       await financeApi.deleteGoalContribution(familyId, contribGoal.id, c.id);
       await Promise.all([load(), loadContributions(contribGoal.id)]);
-      toast.push('info', 'Đã chuyển khoản đóng góp vào thùng rác (30 ngày).');
+      toast.push('info', t('finance.contribTrashed'));
     } catch (err) {
       toast.push('error', err instanceof Error ? err.message : t('family.actionError'));
     }
@@ -388,7 +388,7 @@ export const FinanceGoalsPage: React.FC = () => {
     try {
       await financeApi.restoreGoalContribution(familyId, contribGoal.id, contribId);
       await Promise.all([load(), loadContributions(contribGoal.id)]);
-      toast.push('success', 'Đã khôi phục khoản đóng góp.');
+      toast.push('success', t('finance.contribRestored'));
     } catch (err) {
       toast.push('error', err instanceof Error ? err.message : t('family.actionError'));
     }

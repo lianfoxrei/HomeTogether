@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { AppSidebar, type SidebarNavGroup } from '../components/AppSidebar';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { localizeNotification } from '../utils/localizeNotification';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { useToast } from '../components/ToastProvider';
 import { useAuth } from '../context/AuthContext';
@@ -560,6 +561,7 @@ const AppShellInner: React.FC = () => {
                       notifications.map((n) => {
                         const isBudgetExceeded = n.type === 'FINANCE_BUDGET_EXCEEDED';
                         const isBudgetWarn = n.type === 'FINANCE_BUDGET_80';
+                        const loc = localizeNotification(n);
                         return (
                         <button
                           key={n.id}
@@ -590,20 +592,20 @@ const AppShellInner: React.FC = () => {
                             <div className="flex items-center gap-1.5">
                               {isBudgetExceeded && (
                                 <span className="shrink-0 rounded-md bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">
-                                  VƯỢT HẠN MỨC
+                                  {t('notifications.badgeBudgetExceeded')}
                                 </span>
                               )}
                               {isBudgetWarn && (
                                 <span className="shrink-0 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                                  SẮP HẾT
+                                  {t('notifications.badgeBudgetNear')}
                                 </span>
                               )}
                               <p className="truncate text-xs font-semibold text-slate-900 dark:text-white">
-                                {n.title}
+                                {loc.title}
                               </p>
                             </div>
                             <p className="mt-0.5 line-clamp-2 text-xs text-slate-600 dark:text-slate-400">
-                              {n.content}
+                              {loc.content}
                             </p>
                             <p className="mt-1 text-[11px] text-slate-400">
                               {formatTime(n.createdAt)}
