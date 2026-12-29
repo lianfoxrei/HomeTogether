@@ -5,7 +5,17 @@ import { useTranslation } from 'react-i18next';
 import { gsap, useGSAP } from '../lib/gsap';
 import { GlassNavbar } from '../components/GlassNavbar';
 
-export const NotFoundPage: React.FC = () => {
+interface NotFoundPageProps {
+  embedded?: boolean;
+  homeTo?: string;
+  homeLabel?: string;
+}
+
+export const NotFoundPage: React.FC<NotFoundPageProps> = ({
+  embedded = false,
+  homeTo = '/',
+  homeLabel,
+}) => {
   const { t } = useTranslation();
   const pageRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
@@ -127,14 +137,20 @@ export const NotFoundPage: React.FC = () => {
   return (
     <div
       ref={pageRef}
-      className="flex min-h-screen flex-col bg-gradient-to-b from-sky-50 via-white to-amber-50/40 text-slate-900 antialiased dark:from-[#090d1a] dark:via-[#0b1020] dark:to-[#0f1324] dark:text-slate-100"
+      className={
+        embedded
+          ? 'app-glass-card mx-auto flex min-h-[68vh] max-w-4xl flex-col items-center justify-center rounded-3xl text-slate-900 antialiased dark:text-slate-100'
+          : 'flex min-h-screen flex-col bg-gradient-to-b from-sky-50 via-white to-amber-50/40 text-slate-900 antialiased dark:from-[#090d1a] dark:via-[#0b1020] dark:to-[#0f1324] dark:text-slate-100'
+      }
     >
-      <GlassNavbar />
+      {!embedded && <GlassNavbar />}
 
       <main
         onPointerMove={handleSceneMove}
         onPointerLeave={handleSceneLeave}
-        className="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-4 py-12 sm:px-6"
+        className={`relative flex flex-1 flex-col items-center justify-center overflow-hidden px-4 sm:px-6 ${
+          embedded ? 'py-8' : 'py-12'
+        }`}
       >
         {/* Playful Animated Floating Family Cottage on a Cloud (Custom SVG + GSAP) */}
         <div
@@ -329,11 +345,11 @@ export const NotFoundPage: React.FC = () => {
 
           <div className="nf-stagger mt-7 flex flex-wrap items-center justify-center gap-3">
             <Link
-              to="/"
+              to={homeTo}
               className="inline-flex items-center gap-2 rounded-xl bg-slate-950 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 dark:bg-white dark:text-slate-950 dark:hover:bg-indigo-100"
             >
               <Home className="h-4 w-4" />
-              <span>{t('notFound.goHome')}</span>
+              <span>{homeLabel || t('notFound.goHome')}</span>
             </Link>
             <button
               type="button"

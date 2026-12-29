@@ -34,6 +34,7 @@ import {
 import { AppSidebar, type SidebarNavGroup } from '../components/AppSidebar';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { localizeNotification } from '../utils/localizeNotification';
+import { NotFoundPage } from './NotFoundPage';
 import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { useToast } from '../components/ToastProvider';
 import { useAuth } from '../context/AuthContext';
@@ -760,20 +761,24 @@ const AppShellInner: React.FC = () => {
               }
             />
             <Route
-              path="calendar/*"
+              path="calendar"
               element={ready && !hasFamily ? <Navigate to="/app/families" replace /> : <CalendarPage />}
             />
             <Route
-              path="tasks/*"
+              path="tasks"
               element={ready && !hasFamily ? <Navigate to="/app/families" replace /> : <TasksPage />}
             />
             <Route
-              path="memories/*"
+              path="memories"
               element={ready && !hasFamily ? <Navigate to="/app/families" replace /> : <MemoriesPage />}
             />
             <Route
-              path="genealogy/*"
+              path="genealogy"
               element={ready && !hasFamily ? <Navigate to="/app/families" replace /> : <GenealogyPage />}
+            />
+            <Route
+              path="*"
+              element={<NotFoundPage embedded homeTo="/app" homeLabel={t('appNav.overview')} />}
             />
           </Routes>
           </div>

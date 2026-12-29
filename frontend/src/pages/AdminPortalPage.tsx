@@ -19,6 +19,7 @@ import { ThemeSwitcher } from '../components/ThemeSwitcher';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { AdminDashboardPage } from './app/AdminDashboardPage';
 import { SecurityPage } from './app/SecurityPage';
+import { NotFoundPage } from './NotFoundPage';
 
 export const AdminPortalPage: React.FC = () => {
   const { t } = useTranslation();
@@ -199,7 +200,10 @@ export const AdminPortalPage: React.FC = () => {
               path="security"
               element={<SecurityPage adminMode profile={profile} onProfileReload={loadProfile} />}
             />
-            <Route path="*" element={<Navigate to="/admin" replace />} />
+            <Route
+              path="*"
+              element={<NotFoundPage embedded homeTo="/admin" homeLabel={t('appNav.overview')} />}
+            />
           </Routes>
         </main>
       </div>
