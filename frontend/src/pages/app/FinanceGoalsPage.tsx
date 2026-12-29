@@ -32,6 +32,7 @@ import { CurrencyInput } from '../../components/CurrencyInput';
 import { ActivityLogButton } from '../../components/ActivityLogButton';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { PaginationBar } from '../../components/PaginationBar';
+import { AnimatedNumber } from '../../components/AnimatedNumber';
 
 type GoalStatusFilter = 'ALL' | 'ACTIVE' | 'COMPLETED' | 'ARCHIVE' | 'CANCELLED';
 type ContribSort = 'DATE_DESC' | 'DATE_ASC' | 'AMOUNT_DESC' | 'AMOUNT_ASC';
@@ -428,7 +429,7 @@ export const FinanceGoalsPage: React.FC = () => {
               {t('finance.totalSaved', 'Tổng đã tích lũy')}
             </p>
             <p className="mt-1 text-lg font-bold tabular-nums text-indigo-700 dark:text-indigo-300">
-              {formatMoney(stats.totalSaved)}
+              <AnimatedNumber value={stats.totalSaved} formatter={formatMoney} />
             </p>
           </div>
           <div className="rounded-2xl border border-slate-900/[0.06] bg-white/55 px-4 py-3 dark:border-white/[0.07] dark:bg-white/[0.04]">
@@ -436,7 +437,7 @@ export const FinanceGoalsPage: React.FC = () => {
               {t('finance.goalActive', 'Đang thực hiện')}
             </p>
             <p className="mt-1 text-lg font-bold tabular-nums text-sky-600 dark:text-sky-400">
-              {stats.activeCount}
+              <AnimatedNumber value={stats.activeCount} />
             </p>
           </div>
           <div className="rounded-2xl border border-slate-900/[0.06] bg-white/55 px-4 py-3 dark:border-white/[0.07] dark:bg-white/[0.04]">
@@ -444,7 +445,7 @@ export const FinanceGoalsPage: React.FC = () => {
               {t('finance.goalCompleted', 'Đã hoàn thành')}
             </p>
             <p className="mt-1 text-lg font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-              {stats.completedCount}
+              <AnimatedNumber value={stats.completedCount} />
             </p>
           </div>
           <div className="rounded-2xl border border-slate-900/[0.06] bg-white/55 px-4 py-3 dark:border-white/[0.07] dark:bg-white/[0.04]">
@@ -452,7 +453,7 @@ export const FinanceGoalsPage: React.FC = () => {
               {t('finance.goalArchivedOrCancelled', 'Lưu trữ / Đã hủy')}
             </p>
             <p className="mt-1 text-lg font-bold tabular-nums text-slate-600 dark:text-slate-300">
-              {stats.archivedOrCancelled}
+              <AnimatedNumber value={stats.archivedOrCancelled} />
             </p>
           </div>
         </div>
@@ -668,10 +669,10 @@ export const FinanceGoalsPage: React.FC = () => {
                   <div className="mt-4">
                     <div className="mb-1.5 flex items-baseline justify-between">
                       <span className="text-lg font-bold tabular-nums text-slate-900 dark:text-white">
-                        {formatMoney(g.currentAmount)}
+                        <AnimatedNumber value={g.currentAmount} formatter={formatMoney} />
                       </span>
                       <span className="text-xs font-bold tabular-nums text-slate-500 dark:text-slate-400">
-                        {g.progressPercent}%
+                        <AnimatedNumber value={g.progressPercent} formatter={(v) => `${Math.round(v)}%`} />
                       </span>
                     </div>
                     <div className="h-3 overflow-hidden rounded-full bg-slate-900/10 dark:bg-white/10">
@@ -682,7 +683,7 @@ export const FinanceGoalsPage: React.FC = () => {
                     </div>
                     <div className="mt-2 flex items-center justify-between text-xs tabular-nums text-slate-500 dark:text-slate-400">
                       <span>
-                        {t('finance.targetAmount')}: {formatMoney(g.targetAmount)}
+                        {t('finance.targetAmount')}: <AnimatedNumber value={g.targetAmount} formatter={formatMoney} />
                       </span>
                       {st === 'ACTIVE' && (
                         <span>

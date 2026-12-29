@@ -40,6 +40,9 @@ spring:
           writetimeout: 6000
 
 app:
+  admin:
+    bootstrap-emails: ${SUPER_ADMIN_EMAILS:}
+    bootstrap-initial-password: ${SUPER_ADMIN_INITIAL_PASSWORD:}
   mail:
     from: ${MAIL_FROM:${MAIL_USERNAME:no-reply@hometogether.vn}}
   security:

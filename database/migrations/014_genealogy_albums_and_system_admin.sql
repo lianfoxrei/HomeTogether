@@ -29,10 +29,7 @@ alter table genealogy_persons
 alter table users
     add column is_system_admin tinyint(1) not null default 0 after status;
 
--- promote primary dev/owner accounts to system admin for web administration
-update users
-set is_system_admin = 1
-where email in ('minh.nguyen@hometogether.vn', 'luyen28042006@gmail.com');
+-- NOTE: System admin accounts are provisioned via SUPER_ADMIN_EMAILS in .env (SuperAdminBootstrapSeeder).
 
 -- create a default album for existing library items per genealogy so existing seed items appear inside an album
 insert into genealogy_library_albums (genealogy_id, title, description, created_by)

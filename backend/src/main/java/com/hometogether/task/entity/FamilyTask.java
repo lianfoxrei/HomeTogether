@@ -31,6 +31,9 @@ public class FamilyTask {
     @Column(name = "assigned_to")
     private Long assignedTo;
 
+    @Column(name = "assignee_ids_json", columnDefinition = "text")
+    private String assigneeIdsJson;
+
     @Column(name = "created_by", nullable = false)
     private Long createdBy;
 
@@ -81,6 +84,8 @@ public class FamilyTask {
     public void setDescription(String description) { this.description = description; }
     public Long getAssignedTo() { return assignedTo; }
     public void setAssignedTo(Long assignedTo) { this.assignedTo = assignedTo; }
+    public String getAssigneeIdsJson() { return assigneeIdsJson; }
+    public void setAssigneeIdsJson(String assigneeIdsJson) { this.assigneeIdsJson = assigneeIdsJson; }
     public Long getCreatedBy() { return createdBy; }
     public void setCreatedBy(Long createdBy) { this.createdBy = createdBy; }
     public Instant getDueAt() { return dueAt; }

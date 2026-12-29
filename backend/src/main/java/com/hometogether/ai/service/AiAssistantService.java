@@ -9,9 +9,11 @@ import com.hometogether.family.entity.Family;
 import com.hometogether.family.repository.FamilyMemberRepository;
 import com.hometogether.family.repository.FamilyRepository;
 import com.hometogether.finance.entity.FamilyBudget;
+import com.hometogether.finance.entity.FinanceCategory;
 import com.hometogether.finance.entity.FinanceTransaction;
 import com.hometogether.finance.entity.SavingsGoal;
 import com.hometogether.finance.repository.FamilyBudgetRepository;
+import com.hometogether.finance.repository.FinanceCategoryRepository;
 import com.hometogether.finance.repository.FinanceTransactionRepository;
 import com.hometogether.finance.repository.SavingsGoalRepository;
 import com.hometogether.genealogy.entity.GenealogyFamily;
@@ -24,6 +26,7 @@ import com.hometogether.task.entity.FamilyTask;
 import com.hometogether.task.repository.FamilyTaskRepository;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -78,6 +81,9 @@ public class AiAssistantService {
     private final GenealogyRepository genealogyRepository;
     private final GenealogyPersonRepository genealogyPersonRepository;
     private final GenealogyVoteRepository genealogyVoteRepository;
+
+    @Autowired(required = false)
+    private FinanceCategoryRepository financeCategoryRepository;
 
     @Value("${app.ai.api-base-url:}")
     private String aiApiBaseUrl;
@@ -170,7 +176,8 @@ public class AiAssistantService {
             return new ChatResponse(reply, "GUEST", null, suggestions);
         }
 
-        if (containsAny(lower, "home", "hometogether", "tính năng", "giới thiệu", "web", "là gì", "feature", "about", "bảo mật", "privacy", "điều khoản", "terms", "chào", "hello", "hi", "xin chào")) {
+        if (containsAny(lower, "home", "hometogether", "tính năng", "giới thiệu", "web", "là gì", "feature", "about", "bảo mật", "privacy", "điều khoản", "terms", "chào", "hello", "xin chào")
+            || lower.equals("hi") || lower.startsWith("hi ")) {
             String reply = isEn
                 ? "Welcome to HomeTogether! HomeTogether is a private family-life platform with 3 core pillars:\n• Family & Finance: shared income/expense tracking, budgets, savings goals, calendar & tasks.\n• Memories: private & family photo/video albums with strict visibility control.\n• Genealogy: visual family tree, multi-family linking, and transparent consensus voting.\nSign in to unlock your family's read-only assistant!"
                 : "Chào bạn! HomeTogether là nền tảng gắn kết gia đình gồm 3 phân hệ chính:\n• Gia đình & Tài chính: quản lý thu chi, ngân sách, mục tiêu tiết kiệm, lịch trình và công việc chung.\n• Ký ức gia đình: lưu giữ album ảnh/video với quyền riêng tư rõ ràng.\n• Gia phả đồng thuận: phả đồ trực quan, liên kết nhiều gia đình và biểu quyết minh bạch.\nHãy đăng nhập để mình hỗ trợ tra cứu dữ liệu gia đình của bạn nhé!";
@@ -248,7 +255,10 @@ public class AiAssistantService {
         long memoryCount,
         int linkedGenealogyCount,
         long totalGenealogyPersons,
-        long openVoteCount
+        long openVoteCount,
+        List<String> expenseCategories,
+        List<String> incomeCategories,
+        String monthExpenseByCategorySummary
     ) {}
 
     private FamilySnapshot buildReadOnlyFamilySnapshot(Family family) {
@@ -261,14 +271,37 @@ public class AiAssistantService {
             .findAll().stream()
             .filter(t -> fid.equals(t.getFamilyId()) && t.getDeletedAt() == null && "POSTED".equals(t.getStatus()))
             .toList();
+        List<FinanceCategory> categories = financeCategoryRepository == null
+            ? List.of()
+            : financeCategoryRepository.findAvailableForFamily(fid);
+        java.util.Map<Long, String> catNameById = new java.util.HashMap<>();
+        List<String> expenseCategories = new java.util.ArrayList<>();
+        List<String> incomeCategories = new java.util.ArrayList<>();
+        for (FinanceCategory c : categories) {
+            catNameById.put(c.getId(), c.getName());
+            if ("EXPENSE".equalsIgnoreCase(c.getType())) expenseCategories.add(c.getName());
+            else if ("INCOME".equalsIgnoreCase(c.getType())) incomeCategories.add(c.getName());
+        }
+
         BigDecimal income = BigDecimal.ZERO;
         BigDecimal expense = BigDecimal.ZERO;
+        java.util.Map<String, BigDecimal> expByCat = new java.util.LinkedHashMap<>();
         for (FinanceTransaction t : txns) {
             if (t.getTransactionDate() != null && !t.getTransactionDate().isBefore(monthStart)) {
-                if ("INCOME".equals(t.getType())) income = income.add(t.getAmount());
-                else if ("EXPENSE".equals(t.getType())) expense = expense.add(t.getAmount());
+                if ("INCOME".equals(t.getType())) {
+                    income = income.add(t.getAmount());
+                } else if ("EXPENSE".equals(t.getType())) {
+                    expense = expense.add(t.getAmount());
+                    String cName = t.getCategoryId() != null ? catNameById.getOrDefault(t.getCategoryId(), "Khác") : "Khác";
+                    expByCat.merge(cName, t.getAmount(), BigDecimal::add);
+                }
             }
         }
+        String expByCatSummary = expByCat.entrySet().stream()
+            .sorted((a, b) -> b.getValue().compareTo(a.getValue()))
+            .limit(8)
+            .map(e -> e.getKey() + ": " + e.getValue().toPlainString())
+            .collect(java.util.stream.Collectors.joining(", "));
 
         List<FamilyBudget> budgets = budgetRepository.findAllByFamilyIdAndDeletedAtIsNullOrderByStartDateDesc(fid);
         int activeBudgets = (int) budgets.stream()
@@ -315,7 +348,8 @@ public class AiAssistantService {
         return new FamilySnapshot(
             family.getName(), memberCount, income, expense, activeBudgets,
             goals.size(), savedTotal, pendingTasks, overdueTasks, upcomingEvents,
-            memoryCount, gids.size(), totalPersons, openVotes
+            memoryCount, gids.size(), totalPersons, openVotes,
+            expenseCategories, incomeCategories, expByCatSummary
         );
     }
 
@@ -374,17 +408,37 @@ public class AiAssistantService {
     }
 
     private String tryLlmReply(String userMessage, String lang, FamilySnapshot s) {
-        String systemPrompt = "You are HomeTogether's strict read-only assistant. Respond concisely in language '" + lang + "'. "
-            + "STRICT RULES: (1) Only answer about HomeTogether features and the provided read-only snapshot for family '" + s.familyName() + "'. "
-            + "(2) Never claim to edit/delete/create data; remind user you are read-only. "
-            + "(3) Never reference any other family. "
-            + "(4) Politely refuse unrelated topics. "
-            + "Snapshot: members=" + s.memberCount() + ", monthIncome=" + s.monthIncome() + ", monthExpense=" + s.monthExpense()
-            + ", activeBudgets=" + s.activeBudgetCount() + ", savingsGoals=" + s.savingsGoalCount()
-            + ", savingsTotal=" + s.savingsSavedTotal() + ", pendingTasks=" + s.pendingTasks()
-            + ", overdueTasks=" + s.overdueTasks() + ", upcomingEvents14d=" + s.upcomingEvents()
-            + ", memories=" + s.memoryCount() + ", linkedGenealogies=" + s.linkedGenealogyCount()
-            + ", genealogyPersons=" + s.totalGenealogyPersons() + ", openVotes=" + s.openVoteCount() + ".";
+        String expCats = s.expenseCategories().isEmpty() ? "(none)" : String.join(", ", s.expenseCategories());
+        String incCats = s.incomeCategories().isEmpty() ? "(none)" : String.join(", ", s.incomeCategories());
+        String expBreakdown = (s.monthExpenseByCategorySummary() == null || s.monthExpenseByCategorySummary().isBlank())
+            ? "none yet this month"
+            : s.monthExpenseByCategorySummary();
+        String systemPrompt = "You are HomeTogether's smart, warm, read-only Family Advisor & Assistant. Respond clearly and practically in language '" + lang + "'. "
+            + "RULES: "
+            + "(1) You assist ONLY with HomeTogether & family-life topics for family '" + s.familyName() + "': "
+            + "family finance planning, budgeting, saving strategies (e.g. how to save a target amount from a monthly income), expense optimization, "
+            + "daily tasks/calendar, family memories, and genealogy. "
+            + "(2) CRITICAL FOR FINANCE ADVICE: When giving budgeting, expense-allocation, or savings advice (for example 'thu nhập 30tr làm sao tiết kiệm 15tr'), "
+            + "you MUST build the plan directly using the family's ACTUAL HomeTogether categories listed below (allocate concrete VND amounts/percentages to those real categories, "
+            + "highlight which categories to cap with HomeTogether Budgets and which to track with Savings Goals). "
+            + "(3) Strictly Read-Only: never claim to modify/create/delete database records; guide the user to the corresponding HomeTogether screen instead. "
+            + "(4) Never mention or leak any other family's data. "
+            + "(5) Politely refuse clearly unrelated topics (coding, politics, sports betting, crypto trading, weather). "
+            + "FAMILY DATA SNAPSHOT (" + s.familyName() + "): "
+            + "members=" + s.memberCount()
+            + ", monthIncome=" + s.monthIncome() + " VND"
+            + ", monthExpense=" + s.monthExpense() + " VND"
+            + ", activeBudgets=" + s.activeBudgetCount()
+            + ", savingsGoals=" + s.savingsGoalCount() + " (saved=" + s.savingsSavedTotal() + " VND)"
+            + ", expenseCategoriesInApp=[" + expCats + "]"
+            + ", incomeCategoriesInApp=[" + incCats + "]"
+            + ", thisMonthExpenseByCategory={" + expBreakdown + "}"
+            + ", pendingTasks=" + s.pendingTasks() + " (overdue=" + s.overdueTasks() + ")"
+            + ", upcomingEvents14d=" + s.upcomingEvents()
+            + ", memories=" + s.memoryCount()
+            + ", linkedGenealogies=" + s.linkedGenealogyCount()
+            + ", genealogyPersons=" + s.totalGenealogyPersons()
+            + ", openVotes=" + s.openVoteCount() + ".";
         return callLlm(systemPrompt, userMessage);
     }
 
@@ -419,7 +473,7 @@ public class AiAssistantService {
                 );
                 HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(endpoint))
-                    .timeout(Duration.ofSeconds(15))
+                    .timeout(Duration.ofSeconds(25))
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build();
@@ -447,7 +501,7 @@ public class AiAssistantService {
             );
             HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(endpoint))
-                .timeout(Duration.ofSeconds(15))
+                .timeout(Duration.ofSeconds(25))
                 .header("Content-Type", "application/json")
                 .header("Authorization", "Bearer " + key)
                 .POST(HttpRequest.BodyPublishers.ofString(body))

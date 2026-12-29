@@ -143,7 +143,7 @@ export interface RelationshipItem {
   personId: number;
   relatedPersonId: number;
   relationshipType: 'PARENT' | 'SPOUSE';
-  parentType: 'BIOLOGICAL' | 'ADOPTIVE' | 'STEP' | 'UNKNOWN' | null;
+  parentType: 'BIOLOGICAL' | 'ADOPTED' | 'OUT_OF_WEDLOCK' | 'ADOPTIVE' | 'STEP' | 'UNKNOWN' | null;
 }
 
 export interface TreeResponse {
@@ -547,6 +547,7 @@ export const genealogyApi = {
       address?: string;
       biography?: string;
       living?: boolean;
+      parentType?: string;
     }
   ) {
     return apiFetch<PersonItem>(`/api/genealogies/${genealogyId}/persons`, {
@@ -647,6 +648,7 @@ export const genealogyApi = {
       address?: string;
       biography?: string;
       living?: boolean;
+      parentType?: string;
     }
   ) {
     return apiFetch<PersonItem>(`/api/genealogies/${genealogyId}/persons/${personId}`, {

@@ -91,6 +91,7 @@ export const TasksPage: React.FC = () => {
   const [tasks, setTasks] = useState<FamilyTaskItem[]>([]);
 
   const [statusFilter, setStatusFilter] = useState('');
+  const [assignedToMe, setAssignedToMe] = useState(false);
   const [priorityFilter, setPriorityFilter] = useState('');
   const [sortBy, setSortBy] = useState('PRIORITY_DESC');
   const [search, setSearch] = useState('');
@@ -103,7 +104,7 @@ export const TasksPage: React.FC = () => {
   const [showCreate, setShowCreate] = useState(false);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [assignedTo, setAssignedTo] = useState('');
+  const [assignedToIds, setAssignedToIds] = useState<number[]>([]);
   const [priority, setPriority] = useState<TaskPriority>('MEDIUM');
   const [important, setImportant] = useState(false);
   const [noDeadline, setNoDeadline] = useState(true);
@@ -114,7 +115,7 @@ export const TasksPage: React.FC = () => {
   const [editingTask, setEditingTask] = useState<FamilyTaskItem | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editDescription, setEditDescription] = useState('');
-  const [editAssignedTo, setEditAssignedTo] = useState('');
+  const [editAssignedToIds, setEditAssignedToIds] = useState<number[]>([]);
   const [editPriority, setEditPriority] = useState<TaskPriority>('MEDIUM');
   const [editImportant, setEditImportant] = useState(false);
   const [editNoDeadline, setEditNoDeadline] = useState(true);
@@ -134,7 +135,7 @@ export const TasksPage: React.FC = () => {
 
   useEffect(() => {
     setPage(0);
-  }, [familyId, statusFilter, priorityFilter, sortBy, search]);
+  }, [familyId, statusFilter, assignedToMe, priorityFilter, sortBy, search]);
 
   const load = useCallback(async () => {
     if (!familyId) return;
@@ -143,6 +144,7 @@ export const TasksPage: React.FC = () => {
       const [res, detail] = await Promise.all([
         taskApi.listTasks(familyId, {
           status: statusFilter || undefined,
+          assignedToMe: assignedToMe || undefined,
           priority: priorityFilter || undefined,
           sortBy,
           q: search || undefined,
@@ -160,11 +162,14 @@ export const TasksPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [familyId, statusFilter, priorityFilter, sortBy, search, page, t, toast]);
+  }, [familyId, statusFilter, assignedToMe, priorityFilter, sortBy, search, page, t, toast]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const toggleId = (list: number[], id: number) =>
+    list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -174,7 +179,8 @@ export const TasksPage: React.FC = () => {
       await taskApi.createTask(familyId, {
         title: title.trim(),
         description: description.trim() || null,
-        assignedTo: assignedTo ? Number(assignedTo) : null,
+        assignedTo: assignedToIds[0] ?? null,
+        assignedToIds,
         dueAt: !noDeadline && dueAt ? toEndOfDayIso(dueAt) : null,
         priority,
         important,
@@ -182,7 +188,7 @@ export const TasksPage: React.FC = () => {
       setShowCreate(false);
       setTitle('');
       setDescription('');
-      setAssignedTo('');
+      setAssignedToIds([]);
       setPriority('MEDIUM');
       setImportant(false);
       setNoDeadline(true);
@@ -200,7 +206,13 @@ export const TasksPage: React.FC = () => {
     setEditingTask(task);
     setEditTitle(task.title);
     setEditDescription(task.description ?? '');
-    setEditAssignedTo(task.assignedTo ? String(task.assignedTo) : '');
+    setEditAssignedToIds(
+      task.assignedToIds && task.assignedToIds.length > 0
+        ? task.assignedToIds
+        : task.assignedTo
+          ? [task.assignedTo]
+          : []
+    );
     setEditPriority((task.priority as TaskPriority) || 'MEDIUM');
     setEditImportant(Boolean(task.important));
     setEditNoDeadline(!task.dueAt);
@@ -216,8 +228,9 @@ export const TasksPage: React.FC = () => {
       await taskApi.updateTask(familyId, editingTask.id, {
         title: editTitle.trim(),
         description: editDescription.trim(),
-        assignedTo: editAssignedTo ? Number(editAssignedTo) : null,
-        clearAssignee: !editAssignedTo,
+        assignedTo: editAssignedToIds[0] ?? null,
+        assignedToIds: editAssignedToIds,
+        clearAssignee: editAssignedToIds.length === 0,
         dueAt: !editNoDeadline && editDueAt ? toEndOfDayIso(editDueAt) : null,
         clearDueAt: editNoDeadline || !editDueAt,
         status: editStatus,
@@ -325,6 +338,18 @@ export const TasksPage: React.FC = () => {
                 {f.label}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => setAssignedToMe((v) => !v)}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                assignedToMe
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:border-emerald-400/30 dark:text-emerald-300'
+              }`}
+            >
+              <UserIcon className="h-3.5 w-3.5" />
+              {t('tasks.assignedToMe')}
+            </button>
           </div>
 
           <div className="flex items-center gap-2 rounded-xl border border-slate-900/10 bg-white/80 px-3 py-2 md:w-64 dark:border-white/12 dark:bg-white/[0.06]">
@@ -593,31 +618,46 @@ export const TasksPage: React.FC = () => {
                 onChange={(e) => setTitle(e.target.value)}
                 className="w-full rounded-xl border border-slate-900/12 bg-white/80 px-3.5 py-2.5 text-sm dark:border-white/15 dark:bg-white/[0.06] dark:text-white"
               />
-              <div className="grid grid-cols-2 gap-3">
-                <GlassSelect
-                  value={assignedTo}
-                  onChange={setAssignedTo}
-                  size="sm"
-                  options={[
-                    { value: '', label: t('tasks.unassigned') },
-                    ...members.map((m) => ({
-                      value: String(m.userId),
-                      label: m.fullName,
-                    })),
-                  ]}
-                />
-                <GlassSelect
-                  value={priority}
-                  onChange={(v) => setPriority(v as TaskPriority)}
-                  size="sm"
-                  options={[
-                    { value: 'URGENT', label: t('tasks.priorityUrgent') },
-                    { value: 'HIGH', label: t('tasks.priorityHigh') },
-                    { value: 'MEDIUM', label: t('tasks.priorityMedium') },
-                    { value: 'LOW', label: t('tasks.priorityLow') },
-                  ]}
-                />
+              <div className="space-y-2 rounded-2xl border border-slate-900/[0.06] bg-white/50 p-3 dark:border-white/[0.08] dark:bg-white/[0.03]">
+                <div className="flex items-center justify-between text-xs font-medium text-slate-600 dark:text-slate-300">
+                  <span>{t('tasks.selectAssignees')}</span>
+                  {assignedToIds.length > 0 && (
+                    <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
+                      {t('tasks.selectedCount', { count: assignedToIds.length })}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {members.map((m) => {
+                    const active = assignedToIds.includes(m.userId);
+                    return (
+                      <button
+                        key={m.userId}
+                        type="button"
+                        onClick={() => setAssignedToIds((prev) => toggleId(prev, m.userId))}
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                          active
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'border border-slate-900/10 bg-white/80 text-slate-700 hover:bg-white dark:border-white/15 dark:bg-white/[0.06] dark:text-slate-200'
+                        }`}
+                      >
+                        <span>{m.fullName}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+              <GlassSelect
+                value={priority}
+                onChange={(v) => setPriority(v as TaskPriority)}
+                size="sm"
+                options={[
+                  { value: 'URGENT', label: t('tasks.priorityUrgent') },
+                  { value: 'HIGH', label: t('tasks.priorityHigh') },
+                  { value: 'MEDIUM', label: t('tasks.priorityMedium') },
+                  { value: 'LOW', label: t('tasks.priorityLow') },
+                ]}
+              />
               <label className="flex cursor-pointer items-center justify-between gap-2 rounded-2xl border border-amber-400/30 bg-amber-500/[0.06] px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-200">
                 <span className="inline-flex items-center gap-1.5">
                   <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
@@ -713,19 +753,36 @@ export const TasksPage: React.FC = () => {
                 onChange={(e) => setEditTitle(e.target.value)}
                 className="w-full rounded-xl border border-slate-900/12 bg-white/80 px-3.5 py-2.5 text-sm dark:border-white/15 dark:bg-white/[0.06] dark:text-white"
               />
+              <div className="space-y-2 rounded-2xl border border-slate-900/[0.06] bg-white/50 p-3 dark:border-white/[0.08] dark:bg-white/[0.03]">
+                <div className="flex items-center justify-between text-xs font-medium text-slate-600 dark:text-slate-300">
+                  <span>{t('tasks.selectAssignees')}</span>
+                  {editAssignedToIds.length > 0 && (
+                    <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-300">
+                      {t('tasks.selectedCount', { count: editAssignedToIds.length })}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {members.map((m) => {
+                    const active = editAssignedToIds.includes(m.userId);
+                    return (
+                      <button
+                        key={m.userId}
+                        type="button"
+                        onClick={() => setEditAssignedToIds((prev) => toggleId(prev, m.userId))}
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                          active
+                            ? 'bg-emerald-600 text-white shadow-xs'
+                            : 'border border-slate-900/10 bg-white/80 text-slate-700 hover:bg-white dark:border-white/15 dark:bg-white/[0.06] dark:text-slate-200'
+                        }`}
+                      >
+                        <span>{m.fullName}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-3">
-                <GlassSelect
-                  value={editAssignedTo}
-                  onChange={setEditAssignedTo}
-                  size="sm"
-                  options={[
-                    { value: '', label: t('tasks.unassigned') },
-                    ...members.map((m) => ({
-                      value: String(m.userId),
-                      label: m.fullName,
-                    })),
-                  ]}
-                />
                 <GlassSelect
                   value={editPriority}
                   onChange={(v) => setEditPriority(v as TaskPriority)}
@@ -737,18 +794,18 @@ export const TasksPage: React.FC = () => {
                     { value: 'LOW', label: t('tasks.priorityLow') },
                   ]}
                 />
+                <GlassSelect
+                  value={editStatus}
+                  onChange={setEditStatus}
+                  size="sm"
+                  options={[
+                    { value: 'TODO', label: t('tasks.todo') },
+                    { value: 'IN_PROGRESS', label: t('tasks.inProgress') },
+                    { value: 'COMPLETED', label: t('tasks.completed') },
+                    { value: 'CANCELLED', label: t('tasks.cancelled') },
+                  ]}
+                />
               </div>
-              <GlassSelect
-                value={editStatus}
-                onChange={setEditStatus}
-                size="sm"
-                options={[
-                  { value: 'TODO', label: t('tasks.todo') },
-                  { value: 'IN_PROGRESS', label: t('tasks.inProgress') },
-                  { value: 'COMPLETED', label: t('tasks.completed') },
-                  { value: 'CANCELLED', label: t('tasks.cancelled') },
-                ]}
-              />
               <label className="flex cursor-pointer items-center justify-between gap-2 rounded-2xl border border-amber-400/30 bg-amber-500/[0.06] px-3.5 py-2.5 text-xs font-medium text-amber-800 dark:text-amber-200">
                 <span className="inline-flex items-center gap-1.5">
                   <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />

@@ -224,27 +224,8 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
       aria-label={statusText}
       className="app-glass-canvas fixed inset-0 z-50 flex items-center justify-center overflow-hidden px-6 text-slate-900 dark:text-slate-100"
     >
-      {/* Subtle Drifting Diffused Ambient Light */}
-      <div
-        aria-hidden="true"
-        className="loader-orb-a pointer-events-none absolute -top-24 -left-16 h-96 w-96 rounded-full bg-indigo-500/18 blur-[110px] dark:bg-indigo-500/24"
-      />
-      <div
-        aria-hidden="true"
-        className="loader-orb-b pointer-events-none absolute -right-16 -bottom-24 h-96 w-96 rounded-full bg-teal-400/14 blur-[110px] dark:bg-sky-500/18"
-      />
-      <div
-        aria-hidden="true"
-        className="loader-halo pointer-events-none absolute h-72 w-72 rounded-full bg-indigo-400/15 opacity-60 blur-[85px] dark:bg-indigo-500/22"
-      />
-
-      {/* Central Liquid Glass Medallion */}
-      <div className="loader-card app-glass-popover relative flex w-full max-w-[300px] flex-col items-center rounded-[2rem] px-8 py-9 text-center">
-        {/* Top inner specular rim highlight */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/90 to-transparent dark:via-white/35"
-        />
+      {/* Central Liquid Glass Medallion (calm, no purple glow blobs) */}
+      <div className="loader-card app-glass-popover relative flex w-full max-w-[296px] flex-col items-center rounded-3xl px-8 py-9 text-center">
 
         {/* Triple-Layer Orbital Ring + BrandMark */}
         <div className="loader-stagger relative flex h-44 w-44 items-center justify-center">
@@ -258,17 +239,9 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
           >
             <defs>
               <linearGradient id="ht-orbital-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#10b981" />
-                <stop offset="50%" stopColor="#4f46e5" />
-                <stop offset="100%" stopColor="#8b5cf6" />
+                <stop offset="0%" stopColor="#0f766e" />
+                <stop offset="100%" stopColor="#10b981" />
               </linearGradient>
-              <filter id="ht-arc-glow" x="-25%" y="-25%" width="150%" height="150%">
-                <feGaussianBlur stdDeviation="2.8" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
             </defs>
 
             {/* 1. Outer Architectural Compass Ticks */}
@@ -313,19 +286,17 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
                 r={RADIUS}
                 fill="none"
                 stroke="url(#ht-orbital-grad)"
-                strokeWidth="4.8"
+                strokeWidth="3.5"
                 strokeLinecap="round"
                 strokeDasharray={CIRCUMFERENCE}
                 strokeDashoffset={CIRCUMFERENCE * 0.94}
-                filter="url(#ht-arc-glow)"
               />
-              {/* Crisp Orbiting Pearl Dot */}
               <circle
                 cx={90 + RADIUS}
                 cy="90"
-                r="4"
+                r="3.5"
                 fill="#ffffff"
-                stroke="#4f46e5"
+                stroke="#0f766e"
                 strokeWidth="2"
               />
             </g>
@@ -340,24 +311,20 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
                 stroke="currentColor"
                 strokeWidth="1"
                 strokeDasharray="2 7"
-                className="text-indigo-500/35 dark:text-indigo-300/30"
+                className="text-emerald-700/25 dark:text-emerald-300/25"
               />
-              <circle cx="90" cy="40" r="2.2" fill="#10b981" opacity="0.85" />
+              <circle cx="90" cy="40" r="2" fill="#0f766e" opacity="0.8" />
             </g>
           </svg>
 
-          {/* Centered Floating Liquid Glass Emblem with Specular Sheen */}
-          <div className="loader-emblem absolute flex h-18 w-18 items-center justify-center overflow-hidden rounded-2xl border border-white/90 bg-white/85 shadow-[0_10px_28px_-8px_rgba(79,70,229,0.28),inset_0_1px_0_rgba(255,255,255,0.95)] dark:border-white/18 dark:bg-[#111827]/85 dark:shadow-[0_12px_32px_-8px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)]">
-            <div
-              aria-hidden="true"
-              className="loader-sheen pointer-events-none absolute inset-y-0 w-10 -skew-x-20 bg-gradient-to-r from-transparent via-white/70 to-transparent dark:via-white/25"
-            />
-            <BrandMark className="relative h-10 w-10" />
+          {/* Centered Emblem */}
+          <div className="loader-emblem absolute flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-white/15 dark:bg-slate-900">
+            <BrandMark className="relative h-9 w-9" />
           </div>
         </div>
 
         {/* Wordmark */}
-        <h1 className="loader-stagger mt-5 text-lg font-extrabold tracking-tight text-slate-950 dark:text-white">
+        <h1 className="loader-stagger mt-5 text-lg font-semibold tracking-tight text-slate-900 dark:text-white">
           {t('brand.name')}
         </h1>
 

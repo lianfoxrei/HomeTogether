@@ -200,6 +200,7 @@ export const SecurityPage: React.FC<SecurityPageProps> = ({
           {
             theme: resolvedTheme === 'dark' ? 'filled_black' : 'outline',
             size: 'large',
+            width: Math.min(360, Math.max(280, (container.parentElement?.clientWidth ?? 340) - 8)),
             shape: 'pill',
             locale: i18n.language,
             text: 'continue_with',
@@ -498,7 +499,12 @@ export const SecurityPage: React.FC<SecurityPageProps> = ({
                 {t('security.unlinkGoogle')}
               </button>
             ) : (
-              <div ref={googleBtnRef} className="flex min-h-[44px] items-center justify-center" />
+              <div className="flex justify-center">
+                <div
+                  ref={googleBtnRef}
+                  className="inline-flex h-[40px] items-center justify-center overflow-hidden rounded-full ring-1 ring-slate-200/80 dark:bg-[#131314] dark:ring-white/15"
+                />
+              </div>
             )}
           </div>
         </div>

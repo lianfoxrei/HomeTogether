@@ -108,7 +108,6 @@ class FamilyCalendarAndTaskServiceTest {
         task.setStatus("TODO");
         when(taskRepository.findByIdAndFamilyIdAndDeletedAtIsNull(8L, 10L)).thenReturn(Optional.of(task));
         when(taskRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(userRepository.findById(any())).thenReturn(Optional.empty());
 
         TaskItem updated = taskService.updateTask(
             new CurrentUser(3L, "m@example.com", 1L), 10L, 8L,
@@ -145,13 +144,43 @@ class FamilyCalendarAndTaskServiceTest {
             .isEqualTo(HttpStatus.FORBIDDEN);
 
         when(taskRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(userRepository.findById(any())).thenReturn(Optional.empty());
         TaskItem inProg = taskService.updateTask(
             new CurrentUser(3L, "m@example.com", 1L), 10L, 9L,
             new UpdateTaskRequest(null, null, null, null, null, null, "IN_PROGRESS", null, null)
         );
         assertThat(inProg.overdue()).isTrue();
         assertThat(inProg.canEdit()).isFalse();
+    }
+
+    @Test
+    void createTask_supportsMultipleAssignees() {
+        when(familyRepository.findByIdAndStatusAndDeletedAtIsNull(10L, "ACTIVE")).thenReturn(Optional.of(family));
+        when(familyMemberRepository.findByFamilyIdAndUserIdAndStatus(10L, 1L, "ACTIVE"))
+            .thenReturn(Optional.of(member(10L, 1L, "OWNER", true)));
+        when(familyMemberRepository.findByFamilyIdAndUserIdAndStatus(10L, 3L, "ACTIVE"))
+            .thenReturn(Optional.of(member(10L, 3L, "MEMBER", false)));
+        when(familyMemberRepository.findByFamilyIdAndUserIdAndStatus(10L, 4L, "ACTIVE"))
+            .thenReturn(Optional.of(member(10L, 4L, "MEMBER", false)));
+        when(taskRepository.save(any())).thenAnswer(inv -> {
+            FamilyTask t = inv.getArgument(0);
+            ReflectionTestUtils.setField(t, "id", 55L);
+            return t;
+        });
+
+        User u3 = new User();
+        ReflectionTestUtils.setField(u3, "id", 3L);
+        u3.setFullName("An");
+        User u4 = new User();
+        ReflectionTestUtils.setField(u4, "id", 4L);
+        u4.setFullName("Bình");
+        when(userRepository.findAllById(any())).thenReturn(List.of(u3, u4));
+
+        TaskItem item = taskService.createTask(
+            new CurrentUser(1L, "o@example.com", 1L), 10L,
+            new CreateTaskRequest("Dọn sân", null, null, List.of(3L, 4L), null, "HIGH", null)
+        );
+        assertThat(item.assignedToIds()).containsExactly(3L, 4L);
+        assertThat(item.assignedToNames()).containsExactly("An", "Bình");
     }
 
     @Test

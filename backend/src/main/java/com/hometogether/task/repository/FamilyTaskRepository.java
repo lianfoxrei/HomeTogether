@@ -29,7 +29,12 @@ public interface FamilyTaskRepository extends JpaRepository<FamilyTask, Long> {
             or (:status <> 'OVERDUE' and t.status = :status)
           )
           and (:priority is null or t.priority = :priority)
-          and (:assigneeId is null or t.assignedTo = :assigneeId)
+          and (
+            :assigneeId is null
+            or t.assignedTo = :assigneeId
+            or concat(',', replace(replace(replace(coalesce(t.assigneeIdsJson, ''), '[', ''), ']', ''), ' ', ''), ',')
+               like concat('%,', cast(:assigneeId as string), ',%')
+          )
           and (:dueBefore is null or (t.dueAt is not null and t.dueAt <= :dueBefore))
           and (:q is null or lower(t.title) like lower(concat('%', :q, '%')))
         order by

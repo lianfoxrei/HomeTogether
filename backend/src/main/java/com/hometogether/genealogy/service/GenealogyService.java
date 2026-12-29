@@ -659,22 +659,48 @@ public class GenealogyService {
         String parentType = req.parentType() != null && !req.parentType().isBlank()
             ? req.parentType().trim().toUpperCase()
             : "BIOLOGICAL";
+        if (!Set.of("BIOLOGICAL", "ADOPTED", "OUT_OF_WEDLOCK").contains(parentType)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid parent-child relationship type.");
+        }
 
-        // Biological parent cap (max 2 biological parents, no duplicate biological father/mother)
-        List<Long> existingBioParentIds = existing.stream()
+        // Only newly added (unlinked) members may be wired via addParentChild, except adding a 2nd co-parent who is already spouse of an existing parent
+        boolean parentLinked = isPersonLinked(existing, req.parentPersonId());
+        boolean childLinked = isPersonLinked(existing, req.childPersonId());
+        if (parentLinked && childLinked) {
+            boolean isSpouseOfExistingParent = existing.stream()
+                .filter(r -> "PARENT".equals(r.getRelationshipType()) && Objects.equals(r.getRelatedPersonId(), req.childPersonId()))
+                .map(GenealogyRelationship::getPersonId)
+                .anyMatch(epId -> existing.stream().anyMatch(sr ->
+                    "SPOUSE".equals(sr.getRelationshipType())
+                        && ((Objects.equals(sr.getPersonId(), epId) && Objects.equals(sr.getRelatedPersonId(), req.parentPersonId()))
+                            || (Objects.equals(sr.getRelatedPersonId(), epId) && Objects.equals(sr.getPersonId(), req.parentPersonId())))
+                ));
+            if (!isSpouseOfExistingParent) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ONLY_NEW_UNLINKED_MEMBER");
+            }
+            Map<Long, Integer> genMap = computeGenerationMap(existing);
+            Integer pGen = genMap.get(req.parentPersonId());
+            Integer cGen = genMap.get(req.childPersonId());
+            if (pGen != null && cGen != null && pGen >= cGen) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "SAME_OR_HIGHER_GENERATION_PARENT");
+            }
+        }
+
+        // Biological / natural parent cap (max 2 natural parents, no duplicate natural father/mother)
+        List<Long> existingNaturalParentIds = existing.stream()
             .filter(r -> "PARENT".equals(r.getRelationshipType())
                 && Objects.equals(r.getRelatedPersonId(), req.childPersonId())
-                && (r.getParentType() == null || "BIOLOGICAL".equalsIgnoreCase(r.getParentType())))
+                && (r.getParentType() == null || "BIOLOGICAL".equalsIgnoreCase(r.getParentType()) || "OUT_OF_WEDLOCK".equalsIgnoreCase(r.getParentType())))
             .map(GenealogyRelationship::getPersonId)
             .distinct()
             .toList();
-        if ("BIOLOGICAL".equals(parentType)) {
-            if (existingBioParentIds.size() >= 2) {
+        if ("BIOLOGICAL".equals(parentType) || "OUT_OF_WEDLOCK".equals(parentType)) {
+            if (existingNaturalParentIds.size() >= 2) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A person can have at most 2 biological parents.");
             }
-            if (existingBioParentIds.size() == 1 && parent.getGender() != null) {
+            if (existingNaturalParentIds.size() == 1 && parent.getGender() != null) {
                 GenealogyPerson otherParent = personRepository
-                    .findByIdAndGenealogyIdAndDeletedAtIsNull(existingBioParentIds.get(0), genealogyId)
+                    .findByIdAndGenealogyIdAndDeletedAtIsNull(existingNaturalParentIds.get(0), genealogyId)
                     .orElse(null);
                 if (otherParent != null && parent.getGender().equalsIgnoreCase(otherParent.getGender())
                     && ("MALE".equalsIgnoreCase(parent.getGender()) || "FEMALE".equalsIgnoreCase(parent.getGender()))) {
@@ -688,6 +714,25 @@ public class GenealogyService {
             }
         }
 
+        // Exact duplicate birth order check among siblings of the same parent
+        if (child.getBirthOrder() != null) {
+            List<Long> siblingIds = existing.stream()
+                .filter(r -> "PARENT".equals(r.getRelationshipType())
+                    && Objects.equals(r.getPersonId(), req.parentPersonId())
+                    && !Objects.equals(r.getRelatedPersonId(), req.childPersonId()))
+                .map(GenealogyRelationship::getRelatedPersonId)
+                .distinct()
+                .toList();
+            if (!siblingIds.isEmpty()) {
+                boolean dup = personRepository.findAllById(siblingIds).stream()
+                    .anyMatch(s -> s.getDeletedAt() == null && s.getMergedIntoPersonId() == null
+                        && Objects.equals(s.getBirthOrder(), child.getBirthOrder()));
+                if (dup) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "BIRTH_ORDER_DUPLICATE:" + child.getBirthOrder());
+                }
+            }
+        }
+
         GenealogyRelationship rel = new GenealogyRelationship();
         rel.setGenealogyId(genealogyId);
         rel.setPersonId(req.parentPersonId());
@@ -697,9 +742,9 @@ public class GenealogyService {
         rel.setCreatedBy(currentUser.userId());
         rel = relationshipRepository.save(rel);
 
-        // Auto-link the 2 biological co-parents as spouses if not already linked so the tree renders them together
-        if ("BIOLOGICAL".equals(parentType) && existingBioParentIds.size() == 1) {
-            Long coParentId = existingBioParentIds.get(0);
+        // Auto-link the 2 biological co-parents as spouses if not already linked (not for ADOPTED or OUT_OF_WEDLOCK)
+        if ("BIOLOGICAL".equals(parentType) && existingNaturalParentIds.size() == 1) {
+            Long coParentId = existingNaturalParentIds.get(0);
             Long spLow = Math.min(coParentId, req.parentPersonId());
             Long spHigh = Math.max(coParentId, req.parentPersonId());
             if (!relationshipRepository.existsByGenealogyIdAndPersonIdAndRelatedPersonIdAndRelationshipTypeAndDeletedAtIsNull(
@@ -733,10 +778,13 @@ public class GenealogyService {
         personRepository.findByIdAndGenealogyIdAndDeletedAtIsNull(high, genealogyId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Person not found."));
 
-        // Prevent ancestor/descendant marriage
+        // Prevent ancestor/descendant marriage & enforce unlinked-new-member + same-generation rules
         List<GenealogyRelationship> existing = relationshipRepository.findAllByGenealogyIdAndDeletedAtIsNull(genealogyId);
         if (wouldCreateAncestryCycle(existing, low, high) || wouldCreateAncestryCycle(existing, high, low)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ancestors and descendants cannot be linked as spouses.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "DIFFERENT_GENERATION_SPOUSE");
+        }
+        if (isPersonLinked(existing, low) && isPersonLinked(existing, high)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ONLY_NEW_UNLINKED_MEMBER");
         }
 
         if (relationshipRepository.existsByGenealogyIdAndPersonIdAndRelatedPersonIdAndRelationshipTypeAndDeletedAtIsNull(
@@ -1041,6 +1089,42 @@ public class GenealogyService {
         if ("DELETE_BRANCH".equals(voteType)) return "Xóa nhánh gia phả";
         if ("OWNER_SUCCESSION".equals(voteType)) return "Chuyển giao quyền Chủ gia phả";
         return voteType != null ? voteType : "Biểu quyết gia phả";
+    }
+
+    private boolean isPersonLinked(List<GenealogyRelationship> existing, Long personId) {
+        return existing.stream().anyMatch(r ->
+            Objects.equals(r.getPersonId(), personId) || Objects.equals(r.getRelatedPersonId(), personId)
+        );
+    }
+
+    private Map<Long, Integer> computeGenerationMap(List<GenealogyRelationship> existing) {
+        Map<Long, List<Long>> parentsOf = new HashMap<>();
+        Set<Long> allIds = new HashSet<>();
+        for (GenealogyRelationship r : existing) {
+            allIds.add(r.getPersonId());
+            allIds.add(r.getRelatedPersonId());
+            if ("PARENT".equals(r.getRelationshipType())) {
+                parentsOf.computeIfAbsent(r.getRelatedPersonId(), k -> new ArrayList<>()).add(r.getPersonId());
+            }
+        }
+        Map<Long, Integer> genMap = new HashMap<>();
+        for (Long id : allIds) {
+            computeGenRecursive(id, parentsOf, genMap, new HashSet<>());
+        }
+        return genMap;
+    }
+
+    private int computeGenRecursive(Long id, Map<Long, List<Long>> parentsOf, Map<Long, Integer> genMap, Set<Long> visiting) {
+        if (genMap.containsKey(id)) return genMap.get(id);
+        if (!visiting.add(id)) return 1;
+        List<Long> ps = parentsOf.getOrDefault(id, List.of());
+        int g = 1;
+        for (Long p : ps) {
+            g = Math.max(g, computeGenRecursive(p, parentsOf, genMap, visiting) + 1);
+        }
+        visiting.remove(id);
+        genMap.put(id, g);
+        return g;
     }
 
     boolean wouldCreateAncestryCycle(List<GenealogyRelationship> existing, Long parentId, Long childId) {

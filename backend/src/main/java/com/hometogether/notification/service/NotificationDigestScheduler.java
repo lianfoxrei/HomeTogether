@@ -172,10 +172,8 @@ public class NotificationDigestScheduler {
             boolean isImportant = t.isImportant() || "URGENT".equals(t.getPriority());
             if (!isOverdue && !isDueToday && !isImportant) continue;
 
-            List<Long> targetUserIds;
-            if (t.getAssignedTo() != null) {
-                targetUserIds = List.of(t.getAssignedTo());
-            } else {
+            List<Long> targetUserIds = extractTaskAssigneeIds(t);
+            if (targetUserIds.isEmpty()) {
                 targetUserIds = familyMemberRepository.findAllByFamilyIdAndStatusOrderByJoinedAtAsc(t.getFamilyId(), "ACTIVE")
                     .stream().map(FamilyMember::getUserId).toList();
             }
@@ -488,5 +486,25 @@ public class NotificationDigestScheduler {
                 );
             }
         }
+    }
+
+    private List<Long> extractTaskAssigneeIds(FamilyTask t) {
+        java.util.LinkedHashSet<Long> ids = new java.util.LinkedHashSet<>();
+        String json = t.getAssigneeIdsJson();
+        if (json != null && !json.isBlank()) {
+            String stripped = json.replace("[", "").replace("]", "").trim();
+            if (!stripped.isEmpty()) {
+                for (String part : stripped.split(",")) {
+                    try {
+                        long id = Long.parseLong(part.trim());
+                        if (id > 0) ids.add(id);
+                    } catch (NumberFormatException ignored) {}
+                }
+            }
+        }
+        if (t.getAssignedTo() != null && t.getAssignedTo() > 0) {
+            ids.add(t.getAssignedTo());
+        }
+        return new ArrayList<>(ids);
     }
 }

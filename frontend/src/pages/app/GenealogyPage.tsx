@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowUp,
   CalendarDays,
   CheckCircle2,
   FolderKanban,
@@ -108,6 +107,7 @@ export default function GenealogyPage() {
   const [pAltName, setPAltName] = useState('');
   const [pGender, setPGender] = useState('MALE');
   const [pBirthOrder, setPBirthOrder] = useState('');
+  const [pParentType, setPParentType] = useState<'BIOLOGICAL' | 'ADOPTED' | 'OUT_OF_WEDLOCK'>('BIOLOGICAL');
   const [pBirthDate, setPBirthDate] = useState('');
   const [pLunarBirth, setPLunarBirth] = useState('');
   const [pBirthPlace, setPBirthPlace] = useState('');
@@ -117,10 +117,11 @@ export default function GenealogyPage() {
   const [pLunarDeath, setPLunarDeath] = useState('');
   const [pBurialPlace, setPBurialPlace] = useState('');
 
-  // Manual Relationship Modal
+  // Manual Relationship Modal (only for attaching newly added unlinked members)
   const [relMode, setRelMode] = useState<'NONE' | 'PARENT' | 'SPOUSE'>('NONE');
   const [personA, setPersonA] = useState('');
   const [personB, setPersonB] = useState('');
+  const [relParentType, setRelParentType] = useState<'BIOLOGICAL' | 'ADOPTED' | 'OUT_OF_WEDLOCK'>('BIOLOGICAL');
 
   // Open Vote Form (DELETE_BRANCH voting removed — only DELETE_GENEALOGY & OWNER_SUCCESSION)
   const [showOpenVote, setShowOpenVote] = useState(false);
@@ -255,6 +256,7 @@ export default function GenealogyPage() {
     setPAltName('');
     setPGender('MALE');
     setPBirthOrder('');
+    setPParentType('BIOLOGICAL');
     setPBirthDate('');
     setPLunarBirth('');
     setPBirthPlace('');
@@ -349,11 +351,23 @@ export default function GenealogyPage() {
       push('error', t('genealogy.validationDeathBeforeBirth'));
       return;
     }
-    if (pBirthOrder) {
+    if (addPersonCtx.mode === 'CHILD' && pBirthOrder) {
       const bo = Number(pBirthOrder);
       if (!Number.isInteger(bo) || bo < 1 || bo > 30) {
         push('error', t('genealogy.validationBirthOrderRange'));
         return;
+      }
+      if (tree) {
+        const siblingIds = new Set(
+          tree.relationships
+            .filter((r) => r.relationshipType === 'PARENT' && r.personId === addPersonCtx.parent.id)
+            .map((r) => r.relatedPersonId)
+        );
+        const dupSibling = tree.persons.some((p) => siblingIds.has(p.id) && p.birthOrder === bo);
+        if (dupSibling) {
+          push('error', t('apiErrors.birthOrderDuplicate', { n: bo }));
+          return;
+        }
       }
     }
     if (addPersonCtx.mode === 'PARENT' && pBirthDate && addPersonCtx.child.birthDate && pBirthDate >= addPersonCtx.child.birthDate) {
@@ -369,7 +383,7 @@ export default function GenealogyPage() {
         fullName: pName.trim(),
         alternateName: pAltName.trim() || undefined,
         gender: pGender,
-        birthOrder: pBirthOrder ? Number(pBirthOrder) : null,
+        birthOrder: addPersonCtx.mode === 'CHILD' && pBirthOrder ? Number(pBirthOrder) : null,
         birthDate: pBirthDate || undefined,
         lunarBirthDate: pLunarBirth.trim() || undefined,
         birthPlace: pBirthPlace.trim() || undefined,
@@ -390,7 +404,7 @@ export default function GenealogyPage() {
         await genealogyApi.addParentChild(selectedId, {
           parentPersonId: addPersonCtx.parent.id,
           childPersonId: created.id,
-          parentType: 'BIOLOGICAL',
+          parentType: pParentType,
         });
       } else if (addPersonCtx.mode === 'SPOUSE') {
         await genealogyApi.addSpouse(selectedId, {
@@ -416,7 +430,7 @@ export default function GenealogyPage() {
         await genealogyApi.addParentChild(selectedId, {
           parentPersonId: Number(personA),
           childPersonId: Number(personB),
-          parentType: 'BIOLOGICAL',
+          parentType: relParentType,
         });
       } else if (relMode === 'SPOUSE') {
         await genealogyApi.addSpouse(selectedId, {
@@ -427,6 +441,7 @@ export default function GenealogyPage() {
       setRelMode('NONE');
       setPersonA('');
       setPersonB('');
+      setRelParentType('BIOLOGICAL');
       push('success', t('genealogy.relationAdded'));
       await loadDetails(selectedId);
     } catch (err) {
@@ -572,7 +587,6 @@ export default function GenealogyPage() {
     <div className="space-y-5">
       {/* Top Heritage Banner & Action Bar (Mobile-first) */}
       <div className="app-glass-card relative overflow-hidden rounded-3xl p-4 sm:p-5">
-        <div className="pointer-events-none absolute -top-12 -right-12 h-40 w-40 rounded-full bg-amber-400/15 blur-3xl dark:bg-amber-500/10" />
         <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
           <div className="min-w-0">
             <h1 className="truncate text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
@@ -604,16 +618,30 @@ export default function GenealogyPage() {
           )}
         </div>
 
-        {/* Genealogy Switcher Pills + KPI Summary Strip */}
+        {/* Genealogy Switcher + KPI Summary Strip (Mobile-optimized: GlassSelect on <sm, pills on sm+) */}
         {list.length > 0 && (
           <div className="relative mt-3.5 flex flex-col gap-3 border-t border-slate-200/60 pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between dark:border-white/10">
-            <div className="flex gap-2 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
+            {/* Mobile dropdown switcher (no ugly horizontal scrollbar) */}
+            <div className="sm:hidden">
+              <GlassSelect
+                size="sm"
+                value={selectedId ? String(selectedId) : ''}
+                onChange={(val) => setSelectedId(Number(val))}
+                options={list.map((g) => ({
+                  value: String(g.id),
+                  label: `${g.name} (${t(`genealogy.role_${g.myRole}`, { defaultValue: g.myRole })})`,
+                }))}
+              />
+            </div>
+
+            {/* Desktop/Tablet switcher pills */}
+            <div className="no-scrollbar hidden gap-2 sm:flex sm:flex-wrap">
               {list.map((g) => (
                 <button
                   key={g.id}
                   type="button"
                   onClick={() => setSelectedId(g.id)}
-                  className={`flex shrink-0 cursor-pointer items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition sm:py-1.5 ${
+                  className={`flex shrink-0 cursor-pointer items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition ${
                     selectedId === g.id
                       ? 'bg-emerald-600 text-white shadow-xs'
                       : 'border border-slate-200/70 bg-white/70 text-slate-700 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-slate-200'
@@ -621,24 +649,31 @@ export default function GenealogyPage() {
                 >
                   <GitBranch className="h-3.5 w-3.5" />
                   <span>{g.name}</span>
-                  <span className="rounded-full bg-black/15 px-1.5 py-0.2 text-[10px]">{g.myRole}</span>
+                  <span className="rounded-full bg-black/15 px-1.5 py-0.2 text-[10px]">
+                    {t(`genealogy.role_${g.myRole}`, { defaultValue: g.myRole })}
+                  </span>
                 </button>
               ))}
             </div>
+
             {tree && (
-              <div className="grid grid-cols-2 gap-2 text-xs tabular-nums text-slate-600 sm:flex sm:flex-wrap sm:items-center sm:gap-4 dark:text-slate-300">
-                <span className="rounded-xl bg-slate-900/[0.04] px-2.5 py-1 sm:bg-transparent sm:p-0 dark:bg-white/[0.05] sm:dark:bg-transparent">
-                  <strong className="text-slate-900 dark:text-white"><AnimatedNumber value={tree.persons.length} /></strong> {t('genealogy.kpiPersons')}
-                </span>
-                <span className="rounded-xl bg-slate-900/[0.04] px-2.5 py-1 sm:bg-transparent sm:p-0 dark:bg-white/[0.05] sm:dark:bg-transparent">
-                  <strong className="text-slate-900 dark:text-white"><AnimatedNumber value={tree.linkedFamilies.length} /></strong> {t('genealogy.kpiFamilies')}
-                </span>
-                <span className="rounded-xl bg-slate-900/[0.04] px-2.5 py-1 sm:bg-transparent sm:p-0 dark:bg-white/[0.05] sm:dark:bg-transparent">
-                  <strong className="text-slate-900 dark:text-white"><AnimatedNumber value={posts.length} /></strong> {t('genealogy.kpiPosts')}
-                </span>
-                <span className="rounded-xl bg-slate-900/[0.04] px-2.5 py-1 sm:bg-transparent sm:p-0 dark:bg-white/[0.05] sm:dark:bg-transparent">
-                  <strong className="text-slate-900 dark:text-white"><AnimatedNumber value={library.length} /></strong> {t('genealogy.kpiMedia')}
-                </span>
+              <div className="grid grid-cols-4 gap-1.5 text-center text-[11px] tabular-nums text-slate-600 sm:flex sm:flex-wrap sm:items-center sm:gap-4 sm:text-left sm:text-xs dark:text-slate-300">
+                <div className="flex flex-col rounded-2xl border border-slate-200/60 bg-white/60 px-2 py-1.5 sm:flex-row sm:items-baseline sm:gap-1 sm:border-0 sm:bg-transparent sm:p-0 dark:border-white/10 dark:bg-white/[0.04] sm:dark:bg-transparent">
+                  <strong className="text-sm font-bold text-slate-900 sm:text-xs dark:text-white"><AnimatedNumber value={tree.persons.length} /></strong>
+                  <span className="truncate text-[10px] sm:text-xs">{t('genealogy.kpiPersons')}</span>
+                </div>
+                <div className="flex flex-col rounded-2xl border border-slate-200/60 bg-white/60 px-2 py-1.5 sm:flex-row sm:items-baseline sm:gap-1 sm:border-0 sm:bg-transparent sm:p-0 dark:border-white/10 dark:bg-white/[0.04] sm:dark:bg-transparent">
+                  <strong className="text-sm font-bold text-slate-900 sm:text-xs dark:text-white"><AnimatedNumber value={tree.linkedFamilies.length} /></strong>
+                  <span className="truncate text-[10px] sm:text-xs">{t('genealogy.kpiFamilies')}</span>
+                </div>
+                <div className="flex flex-col rounded-2xl border border-slate-200/60 bg-white/60 px-2 py-1.5 sm:flex-row sm:items-baseline sm:gap-1 sm:border-0 sm:bg-transparent sm:p-0 dark:border-white/10 dark:bg-white/[0.04] sm:dark:bg-transparent">
+                  <strong className="text-sm font-bold text-slate-900 sm:text-xs dark:text-white"><AnimatedNumber value={posts.length} /></strong>
+                  <span className="truncate text-[10px] sm:text-xs">{t('genealogy.kpiPosts')}</span>
+                </div>
+                <div className="flex flex-col rounded-2xl border border-slate-200/60 bg-white/60 px-2 py-1.5 sm:flex-row sm:items-baseline sm:gap-1 sm:border-0 sm:bg-transparent sm:p-0 dark:border-white/10 dark:bg-white/[0.04] sm:dark:bg-transparent">
+                  <strong className="text-sm font-bold text-slate-900 sm:text-xs dark:text-white"><AnimatedNumber value={library.length} /></strong>
+                  <span className="truncate text-[10px] sm:text-xs">{t('genealogy.kpiMedia')}</span>
+                </div>
               </div>
             )}
           </div>
@@ -742,57 +777,73 @@ export default function GenealogyPage() {
         </div>
       ) : tree ? (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[235px_minmax(0,1fr)]">
-          {/* cp.giaphadaiviet.vn Control Panel Sidebar (Sticky pill bar on mobile, left rail on lg+) */}
-          <aside className="app-glass-card sticky top-14 z-20 h-fit rounded-2xl p-2 sm:rounded-3xl sm:p-3 lg:top-20">
-            <p className="mb-2 hidden px-2.5 pt-1 text-[11px] font-bold uppercase tracking-wider text-emerald-700/80 lg:block dark:text-emerald-300/80">
-              {t('genealogy.portalMenuTitle')}
-            </p>
-            <nav className="flex gap-1.5 overflow-x-auto pb-0.5 lg:flex-col lg:overflow-visible lg:pb-0">
-              {(
-                [
-                  { id: 'TREE' as PanelTab, label: t('genealogy.tabTreeMap'), icon: GitBranch, count: tree.persons.length },
-                  { id: 'PERSONS' as PanelTab, label: t('genealogy.tabTree'), icon: Users, count: tree.persons.length },
-                  { id: 'CATEGORIES' as PanelTab, label: t('genealogy.tabCategories'), icon: FolderKanban, count: categories.length },
-                  { id: 'POSTS' as PanelTab, label: t('genealogy.tabPosts'), icon: Newspaper, count: posts.length },
-                  { id: 'EVENTS' as PanelTab, label: t('genealogy.tabEvents'), icon: CalendarDays, count: events.length },
-                  { id: 'LIBRARY' as PanelTab, label: t('genealogy.tabLibrary'), icon: ImageIcon, count: library.length },
-                  { id: 'MEMBERS' as PanelTab, label: t('genealogy.tabMembers'), icon: Link2, count: accountMembers.length },
-                  { id: 'VOTES' as PanelTab, label: t('genealogy.tabVotes'), icon: Vote, count: votes.length },
-                  { id: 'AUDIT' as PanelTab, label: t('genealogy.tabAudit'), icon: History, count: auditTotalItems },
-                  ...(canDeleteOrManage
-                    ? [{ id: 'TRASH' as PanelTab, label: t('genealogy.tabTrash'), icon: Trash2, count: trash.length }]
-                    : []),
-                ]
-              ).map((item) => {
-                const Icon = item.icon;
-                const active = tab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setTab(item.id)}
-                    className={`flex shrink-0 cursor-pointer items-center justify-between gap-2 rounded-2xl px-3 py-2.5 text-left text-xs font-semibold transition ${
-                      active
-                        ? 'bg-emerald-600 text-white shadow-sm'
-                        : 'text-slate-700 hover:bg-slate-900/5 dark:text-slate-200 dark:hover:bg-white/10'
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <Icon className="h-4 w-4 shrink-0" />
-                      <span>{item.label}</span>
-                    </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] tabular-nums ${
-                        active ? 'bg-white/20 text-white' : 'bg-slate-900/5 text-slate-500 dark:bg-white/10 dark:text-slate-300'
-                      }`}
-                    >
-                      {item.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </nav>
-          </aside>
+          {/* Control Panel Sidebar: Mobile GlassSelect + swipeable no-scrollbar chips, left rail on lg+ */}
+          {(() => {
+            const navItems = [
+              { id: 'TREE' as PanelTab, label: t('genealogy.tabTreeMap'), icon: GitBranch, count: tree.persons.length },
+              { id: 'PERSONS' as PanelTab, label: t('genealogy.tabTree'), icon: Users, count: tree.persons.length },
+              { id: 'CATEGORIES' as PanelTab, label: t('genealogy.tabCategories'), icon: FolderKanban, count: categories.length },
+              { id: 'POSTS' as PanelTab, label: t('genealogy.tabPosts'), icon: Newspaper, count: posts.length },
+              { id: 'EVENTS' as PanelTab, label: t('genealogy.tabEvents'), icon: CalendarDays, count: events.length },
+              { id: 'LIBRARY' as PanelTab, label: t('genealogy.tabLibrary'), icon: ImageIcon, count: library.length },
+              { id: 'MEMBERS' as PanelTab, label: t('genealogy.tabMembers'), icon: Link2, count: accountMembers.length },
+              { id: 'VOTES' as PanelTab, label: t('genealogy.tabVotes'), icon: Vote, count: votes.length },
+              { id: 'AUDIT' as PanelTab, label: t('genealogy.tabAudit'), icon: History, count: auditTotalItems },
+              ...(canDeleteOrManage
+                ? [{ id: 'TRASH' as PanelTab, label: t('genealogy.tabTrash'), icon: Trash2, count: trash.length }]
+                : []),
+            ];
+            return (
+              <aside className="app-glass-card sticky top-14 z-20 h-fit space-y-2 rounded-2xl p-2.5 sm:rounded-3xl sm:p-3 lg:top-20 lg:space-y-0">
+                <p className="mb-2 hidden px-2.5 pt-1 text-xs font-medium text-slate-500 lg:block dark:text-slate-400">
+                  {t('genealogy.portalMenuTitle')}
+                </p>
+                {/* Mobile 1-tap Section Picker (< sm) */}
+                <div className="sm:hidden">
+                  <GlassSelect
+                    size="sm"
+                    value={tab}
+                    onChange={(v) => setTab(v as PanelTab)}
+                    options={navItems.map((it) => ({
+                      value: it.id,
+                      label: `${it.label} (${it.count})`,
+                    }))}
+                  />
+                </div>
+                {/* Smooth swipeable pill bar on mobile/tablet (hidden native scrollbar) & vertical rail on lg+ */}
+                <nav className="no-scrollbar flex gap-1.5 overflow-x-auto lg:flex-col lg:overflow-visible">
+                  {navItems.map((item) => {
+                    const Icon = item.icon;
+                    const active = tab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setTab(item.id)}
+                        className={`flex shrink-0 cursor-pointer items-center justify-between gap-2 rounded-2xl px-3 py-2 text-left text-xs font-semibold transition lg:py-2.5 ${
+                          active
+                            ? 'bg-emerald-600 text-white shadow-sm'
+                            : 'text-slate-700 hover:bg-slate-900/5 dark:text-slate-200 dark:hover:bg-white/10'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <Icon className="h-4 w-4 shrink-0" />
+                          <span>{item.label}</span>
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] tabular-nums ${
+                            active ? 'bg-white/20 text-white' : 'bg-slate-900/5 text-slate-500 dark:bg-white/10 dark:text-slate-300'
+                          }`}
+                        >
+                          {item.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </nav>
+              </aside>
+            );
+          })()}
 
           {/* Active Section */}
           <div className="min-w-0 space-y-4">
@@ -811,26 +862,14 @@ export default function GenealogyPage() {
                       <UserPlus className="h-3.5 w-3.5" />
                       {t('genealogy.addPerson')}
                     </button>
-                    {tree.persons.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          resetAddPersonForm();
-                          const childIds = new Set(
-                            tree.relationships.filter((r) => r.relationshipType === 'PARENT').map((r) => r.relatedPersonId)
-                          );
-                          const rootPerson = tree.persons.find((p) => !childIds.has(p.id)) ?? tree.persons[0];
-                          setAddPersonCtx({ mode: 'PARENT', child: rootPerson });
-                        }}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-500/20 dark:text-amber-200"
-                      >
-                        <ArrowUp className="h-3.5 w-3.5" />
-                        {t('genealogy.addAncestor')}
-                      </button>
-                    )}
                     <button
                       type="button"
-                      onClick={() => setRelMode((m) => (m === 'PARENT' ? 'NONE' : 'PARENT'))}
+                      onClick={() => {
+                        setPersonA('');
+                        setPersonB('');
+                        setRelParentType('BIOLOGICAL');
+                        setRelMode((m) => (m === 'PARENT' ? 'NONE' : 'PARENT'));
+                      }}
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/75 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
                     >
                       <GitBranch className="h-3.5 w-3.5" />
@@ -838,7 +877,11 @@ export default function GenealogyPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setRelMode((m) => (m === 'SPOUSE' ? 'NONE' : 'SPOUSE'))}
+                      onClick={() => {
+                        setPersonA('');
+                        setPersonB('');
+                        setRelMode((m) => (m === 'SPOUSE' ? 'NONE' : 'SPOUSE'));
+                      }}
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/75 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-slate-200"
                     >
                       <Heart className="h-3.5 w-3.5 text-rose-500" />
@@ -847,40 +890,80 @@ export default function GenealogyPage() {
                   </div>
                 )}
 
-                {relMode !== 'NONE' && (
-                  <form onSubmit={handleAddRelation} className="app-glass-card flex flex-wrap items-center gap-3 rounded-2xl p-4">
-                    <div className="min-w-[180px] flex-1">
-                      <GlassSelect
-                        size="sm"
-                        value={personA}
-                        onChange={setPersonA}
-                        placeholder={relMode === 'PARENT' ? t('genealogy.selectParent') : t('genealogy.selectPersonA')}
-                        options={[
-                          { value: '', label: relMode === 'PARENT' ? t('genealogy.selectParent') : t('genealogy.selectPersonA') },
-                          ...tree.persons.map((p) => ({ value: String(p.id), label: p.fullName })),
-                        ]}
-                      />
-                    </div>
-                    <div className="min-w-[180px] flex-1">
-                      <GlassSelect
-                        size="sm"
-                        value={personB}
-                        onChange={setPersonB}
-                        placeholder={relMode === 'PARENT' ? t('genealogy.selectChild') : t('genealogy.selectPersonB')}
-                        options={[
-                          { value: '', label: relMode === 'PARENT' ? t('genealogy.selectChild') : t('genealogy.selectPersonB') },
-                          ...tree.persons.map((p) => ({ value: String(p.id), label: p.fullName })),
-                        ]}
-                      />
-                    </div>
-                    <button type="submit" className="cursor-pointer rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white">
-                      {t('common.save')}
-                    </button>
-                    <button type="button" onClick={() => setRelMode('NONE')} className="cursor-pointer rounded-xl px-3 py-2 text-xs text-slate-500">
-                      {t('common.cancel')}
-                    </button>
-                  </form>
-                )}
+                {relMode !== 'NONE' && (() => {
+                  const linkedIds = new Set<number>();
+                  for (const r of tree.relationships) {
+                    linkedIds.add(r.personId);
+                    linkedIds.add(r.relatedPersonId);
+                  }
+                  const unlinkedPersons = tree.persons.filter((p) => !linkedIds.has(p.id));
+                  return (
+                    <form onSubmit={handleAddRelation} className="app-glass-card space-y-2.5 rounded-2xl p-4">
+                      <p className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                        {t('genealogy.relationNewMemberOnlyHint')}
+                      </p>
+                      {unlinkedPersons.length === 0 ? (
+                        <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                          <span>{t('genealogy.noUnlinkedMembersHint')}</span>
+                          <button type="button" onClick={() => setRelMode('NONE')} className="cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                            {t('common.cancel')}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-3">
+                          <div className="min-w-[170px] flex-1">
+                            <GlassSelect
+                              size="sm"
+                              value={personA}
+                              onChange={setPersonA}
+                              placeholder={relMode === 'PARENT' ? t('genealogy.selectParent') : t('genealogy.selectPersonA')}
+                              options={[
+                                { value: '', label: relMode === 'PARENT' ? t('genealogy.selectParent') : t('genealogy.selectPersonA') },
+                                ...tree.persons
+                                  .filter((p) => String(p.id) !== personB)
+                                  .map((p) => ({ value: String(p.id), label: p.fullName })),
+                              ]}
+                            />
+                          </div>
+                          <div className="min-w-[170px] flex-1">
+                            <GlassSelect
+                              size="sm"
+                              value={personB}
+                              onChange={setPersonB}
+                              placeholder={relMode === 'PARENT' ? t('genealogy.selectNewChild') : t('genealogy.selectNewSpouse')}
+                              options={[
+                                { value: '', label: relMode === 'PARENT' ? t('genealogy.selectNewChild') : t('genealogy.selectNewSpouse') },
+                                ...unlinkedPersons
+                                  .filter((p) => String(p.id) !== personA)
+                                  .map((p) => ({ value: String(p.id), label: p.fullName })),
+                              ]}
+                            />
+                          </div>
+                          {relMode === 'PARENT' && (
+                            <div className="min-w-[165px]">
+                              <GlassSelect
+                                size="sm"
+                                value={relParentType}
+                                onChange={(v) => setRelParentType(v as 'BIOLOGICAL' | 'ADOPTED' | 'OUT_OF_WEDLOCK')}
+                                options={[
+                                  { value: 'BIOLOGICAL', label: t('genealogy.childTypeBiological') },
+                                  { value: 'ADOPTED', label: t('genealogy.childTypeAdopted') },
+                                  { value: 'OUT_OF_WEDLOCK', label: t('genealogy.childTypeOutOfWedlock') },
+                                ]}
+                              />
+                            </div>
+                          )}
+                          <button type="submit" disabled={!personA || !personB} className="cursor-pointer rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-45">
+                            {t('common.save')}
+                          </button>
+                          <button type="button" onClick={() => setRelMode('NONE')} className="cursor-pointer rounded-xl px-3 py-2 text-xs text-slate-500">
+                            {t('common.cancel')}
+                          </button>
+                        </div>
+                      )}
+                    </form>
+                  );
+                })()}
 
                 {tree.persons.length === 0 ? (
                   <div className="app-glass-card rounded-3xl p-10 text-center text-sm text-slate-500">
@@ -1338,18 +1421,42 @@ export default function GenealogyPage() {
                   ]}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">{t('genealogy.personBirthOrder')}</label>
-                  <input type="number" min={1} max={30} value={pBirthOrder} onChange={(e) => setPBirthOrder(e.target.value)} placeholder="1, 2..." className="app-glass-input w-full rounded-xl px-3 py-2 text-xs" />
-                </div>
+              {addPersonCtx.mode === 'CHILD' ? (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">{t('genealogy.personBirthOrder')}</label>
+                      <input type="number" min={1} max={30} value={pBirthOrder} onChange={(e) => setPBirthOrder(e.target.value)} placeholder="1, 2..." className="app-glass-input w-full rounded-xl px-3 py-2 text-xs" />
+                    </div>
+                    <div className="flex items-end pb-1">
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                        <input type="checkbox" checked={pLiving} onChange={(e) => setPLiving(e.target.checked)} className="h-4 w-4 rounded accent-emerald-600" />
+                        {t('genealogy.personLiving')}
+                      </label>
+                    </div>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">{t('genealogy.childParentRelationLabel')}</label>
+                    <GlassSelect
+                      size="sm"
+                      value={pParentType}
+                      onChange={(v) => setPParentType(v as 'BIOLOGICAL' | 'ADOPTED' | 'OUT_OF_WEDLOCK')}
+                      options={[
+                        { value: 'BIOLOGICAL', label: t('genealogy.childTypeBiological') },
+                        { value: 'ADOPTED', label: t('genealogy.childTypeAdopted') },
+                        { value: 'OUT_OF_WEDLOCK', label: t('genealogy.childTypeOutOfWedlock') },
+                      ]}
+                    />
+                  </div>
+                </>
+              ) : (
                 <div className="flex items-end pb-1">
                   <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
                     <input type="checkbox" checked={pLiving} onChange={(e) => setPLiving(e.target.checked)} className="h-4 w-4 rounded accent-emerald-600" />
                     {t('genealogy.personLiving')}
                   </label>
                 </div>
-              </div>
+              )}
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">{t('genealogy.personBirthDateSolar')}</label>
                 <GlassDatePicker
@@ -1452,10 +1559,6 @@ export default function GenealogyPage() {
           onRequestDeletePerson={(p) => setConfirmDeletePerson(p)}
           onRequestDeleteBranch={(p) => setConfirmDeleteBranch(p)}
           onRequestDeleteNote={(noteId) => setConfirmDeleteNoteId(noteId)}
-          onMerged={async () => {
-            setSelectedPerson(null);
-            await loadDetails(selectedId);
-          }}
         />
       )}
 

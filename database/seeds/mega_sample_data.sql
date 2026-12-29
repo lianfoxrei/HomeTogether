@@ -1,13 +1,9 @@
 -- =====================================================================
 -- HomeTogether Mega Sample Data (30 Users, 8 Families, 5 Genealogies)
 -- Password for ALL sample accounts: 12345678
--- Strictly preserves the 3 SUPER_ADMIN accounts:
---   admin@hometogether.vn, luyen28042006@gmail.com, lianfoxrei@gmail.com
+-- System Admin accounts are provisioned separately via .env (never in SQL).
 -- =====================================================================
 SET NAMES utf8mb4;
-
--- 0. Rename 3rd SUPER_ADMIN email: lianfozrei@gmail.com -> lianfoxrei@gmail.com
-UPDATE users SET email = 'lianfoxrei@gmail.com', username = 'lianfoxrei', full_name = 'Lian Foxrei' WHERE email = 'lianfozrei@gmail.com';
 
 -- Reuse verified BCrypt hash of "12345678" from existing account
 SET @pwd_hash = (SELECT password_hash FROM users WHERE email = 'minh.nguyen@hometogether.vn' LIMIT 1);

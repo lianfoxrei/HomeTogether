@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { Bot, RotateCcw, Send, Sparkles, User as UserIcon, X } from 'lucide-react';
 import { aiAssistantApi } from '../services/heritageApi';
 
@@ -16,94 +18,67 @@ interface ChatMsg {
 }
 
 /**
- * Clean Markdown renderer for AI replies:
- * - Converts **bold**, *italic*, `code`, bullet/numbered lists, and ### headings into crisp React nodes
- * - Never leaks raw `**` or `###` markdown tokens to the user.
+ * Full GitHub-Flavored Markdown renderer (react-markdown + remark-gfm):
+ * Supports tables, blockquotes, headings, lists, bold/italic, inline code, and dividers.
  */
-const renderInline = (text: string): React.ReactNode[] => {
-  const nodes: React.ReactNode[] = [];
-  const regex = /(\*\*([^*]+)\*\*|`([^`]+)`|\*([^*]+)\*)/g;
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-  let key = 0;
-
-  while ((match = regex.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      nodes.push(text.slice(lastIndex, match.index));
-    }
-    if (match[2] !== undefined) {
-      nodes.push(
-        <strong key={key++} className="font-semibold text-slate-900 dark:text-white">
-          {match[2]}
-        </strong>
-      );
-    } else if (match[3] !== undefined) {
-      nodes.push(
-        <code key={key++} className="rounded-md bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[11px] text-emerald-800 dark:text-emerald-200">
-          {match[3]}
-        </code>
-      );
-    } else if (match[4] !== undefined) {
-      nodes.push(
-        <em key={key++} className="italic">
-          {match[4]}
-        </em>
-      );
-    }
-    lastIndex = regex.lastIndex;
-  }
-  if (lastIndex < text.length) {
-    nodes.push(text.slice(lastIndex));
-  }
-  // Strip any stray unmatched ** tokens just in case
-  return nodes.map((n, i) => (typeof n === 'string' ? <React.Fragment key={`s-${i}`}>{n.replace(/\*\*/g, '')}</React.Fragment> : n));
-};
-
-const FormattedAiMessage: React.FC<{ text: string }> = ({ text }) => {
-  const lines = text.split(/\r?\n/);
-  return (
-    <div className="space-y-1.5">
-      {lines.map((rawLine, idx) => {
-        const line = rawLine.trim();
-        if (!line) return <div key={idx} className="h-1" />;
-
-        // Headings (### / ## / #)
-        const headingMatch = line.match(/^#{1,3}\s+(.+)$/);
-        if (headingMatch) {
-          return (
-            <p key={idx} className="pt-0.5 text-[12px] font-bold text-emerald-800 dark:text-emerald-300">
-              {renderInline(headingMatch[1])}
-            </p>
-          );
-        }
-
-        // Bullet items (-, *, •)
-        const bulletMatch = line.match(/^[-*•]\s+(.+)$/);
-        if (bulletMatch) {
-          return (
-            <div key={idx} className="flex items-start gap-2 pl-0.5">
-              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
-              <span className="flex-1">{renderInline(bulletMatch[1])}</span>
-            </div>
-          );
-        }
-
-        // Numbered items (1. ...)
-        const numMatch = line.match(/^(\d+\.)\s+(.+)$/);
-        if (numMatch) {
-          return (
-            <div key={idx} className="flex items-start gap-1.5 pl-0.5">
-              <span className="shrink-0 font-bold text-emerald-700 dark:text-emerald-300">{numMatch[1]}</span>
-              <span className="flex-1">{renderInline(numMatch[2])}</span>
-            </div>
-          );
-        }
-
-        return <p key={idx}>{renderInline(line)}</p>;
-      })}
-    </div>
-  );
-};
+const FormattedAiMessage: React.FC<{ text: string }> = ({ text }) => (
+  <div className="space-y-1.5 break-words">
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
+      components={{
+        h1: ({ children }) => (
+          <p className="pt-1 text-[13px] font-bold text-emerald-800 dark:text-emerald-300">{children}</p>
+        ),
+        h2: ({ children }) => (
+          <p className="pt-1 text-[12.5px] font-bold text-emerald-800 dark:text-emerald-300">{children}</p>
+        ),
+        h3: ({ children }) => (
+          <p className="pt-0.5 text-[12px] font-bold text-emerald-700 dark:text-emerald-300">{children}</p>
+        ),
+        p: ({ children }) => <p className="leading-relaxed">{children}</p>,
+        strong: ({ children }) => <strong className="font-semibold text-slate-900 dark:text-white">{children}</strong>,
+        em: ({ children }) => <em className="italic">{children}</em>,
+        hr: () => <hr className="my-2 border-slate-200/80 dark:border-white/10" />,
+        blockquote: ({ children }) => (
+          <blockquote className="my-1.5 rounded-r-xl border-l-2 border-emerald-500 bg-emerald-500/[0.08] px-2.5 py-1.5 text-[11px] text-slate-700 dark:bg-emerald-500/12 dark:text-slate-200">
+            {children}
+          </blockquote>
+        ),
+        ul: ({ children }) => <ul className="my-1 space-y-1 pl-4 list-disc marker:text-emerald-500">{children}</ul>,
+        ol: ({ children }) => <ol className="my-1 space-y-1 pl-4 list-decimal marker:font-semibold marker:text-emerald-600 dark:marker:text-emerald-400">{children}</ol>,
+        li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+        code: ({ children }) => (
+          <code className="rounded-md bg-emerald-500/12 px-1.5 py-0.5 font-mono text-[11px] text-emerald-800 dark:text-emerald-200">
+            {children}
+          </code>
+        ),
+        table: ({ children }) => (
+          <div className="my-2 overflow-x-auto rounded-xl border border-slate-200/80 bg-white/70 dark:border-white/12 dark:bg-slate-900/50">
+            <table className="w-full border-collapse text-left text-[11px] tabular-nums">{children}</table>
+          </div>
+        ),
+        thead: ({ children }) => (
+          <thead className="bg-emerald-600/10 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200">
+            {children}
+          </thead>
+        ),
+        tr: ({ children }) => (
+          <tr className="border-b border-slate-200/60 last:border-b-0 even:bg-slate-900/[0.02] dark:border-white/[0.07] dark:even:bg-white/[0.03]">
+            {children}
+          </tr>
+        ),
+        th: ({ children }) => (
+          <th className="px-2.5 py-1.5 font-semibold whitespace-nowrap">{children}</th>
+        ),
+        td: ({ children }) => (
+          <td className="px-2.5 py-1.5 align-top text-slate-700 dark:text-slate-200">{children}</td>
+        ),
+      }}
+    >
+      {text}
+    </ReactMarkdown>
+  </div>
+);
 
 export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
   authenticated,
@@ -117,6 +92,14 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, [input, open]);
 
   const buildWelcomeState = () => {
     const welcome = authenticated
@@ -168,7 +151,7 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
   return (
     <div className="fixed right-5 bottom-5 z-[70] flex flex-col items-end gap-3">
       {open && (
-        <div className="app-glass-popover flex h-[min(78vh,540px)] w-[min(94vw,400px)] flex-col overflow-hidden rounded-3xl border border-emerald-500/20 shadow-2xl shadow-emerald-950/20 transition-all duration-200 dark:border-white/15">
+        <div className="app-glass-popover flex h-[min(80vh,560px)] w-[min(94vw,430px)] flex-col overflow-hidden rounded-3xl border border-emerald-500/20 shadow-2xl shadow-emerald-950/20 transition-all duration-200 dark:border-white/15">
           {/* Premium Glass Header */}
           <div className="relative overflow-hidden bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 px-4 py-3.5 text-white">
             <div className="pointer-events-none absolute -top-8 -right-8 h-24 w-24 rounded-full bg-white/15 blur-2xl" />
@@ -226,7 +209,11 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
                       : 'rounded-bl-md border border-slate-200/75 bg-white/85 text-slate-700 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200'
                   }`}
                 >
-                  {m.role === 'assistant' ? <FormattedAiMessage text={m.text} /> : <span>{m.text}</span>}
+                  {m.role === 'assistant' ? (
+                    <FormattedAiMessage text={m.text} />
+                  ) : (
+                    <span className="whitespace-pre-wrap break-words">{m.text}</span>
+                  )}
                 </div>
                 {m.role === 'user' && (
                   <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900/10 text-slate-600 dark:bg-white/10 dark:text-slate-300">
@@ -272,20 +259,28 @@ export const AiAssistantWidget: React.FC<AiAssistantWidgetProps> = ({
             )}
           </div>
 
-          {/* Composer */}
+          {/* Composer (auto-expanding multi-line textarea so long questions are never clipped) */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               void sendMessage(input);
             }}
-            className="flex items-center gap-2 border-t border-slate-200/70 bg-white/60 p-3 dark:border-white/10 dark:bg-slate-900/50"
+            className="flex items-end gap-2 border-t border-slate-200/70 bg-white/80 p-3 dark:border-white/10 dark:bg-slate-900/80"
           >
-            <input
+            <textarea
+              ref={textareaRef}
+              rows={1}
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  void sendMessage(input);
+                }
+              }}
               disabled={busy}
               placeholder={t('ai.inputPlaceholder')}
-              className="app-glass-input flex-1 rounded-2xl px-3.5 py-2 text-xs disabled:opacity-60"
+              className="app-glass-input glass-scrollbar max-h-[120px] min-h-[38px] flex-1 resize-none overflow-y-auto rounded-2xl px-3.5 py-2 text-xs leading-relaxed disabled:opacity-60"
             />
             <button
               type="submit"

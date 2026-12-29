@@ -1,18 +1,11 @@
--- migration 016: 3 immutable SUPER_ADMINs, family_members.family_title, and single-family parent+creator voting keys
+-- migration 016: family_members.family_title and single-family parent+creator voting keys
+-- NOTE: SUPER_ADMIN accounts are provisioned exclusively via environment variables (.env).
 
--- 1. All 3 designated accounts are primary SUPER_ADMINs (password: 12345678)
-update users
-set is_system_admin = 1,
-    system_role = 'SUPER_ADMIN',
-    status = 'ACTIVE',
-    deleted_at = null
-where email in ('admin@hometogether.vn', 'luyen28042006@gmail.com', 'lianfoxrei@gmail.com');
-
--- 2. Family member title (FATHER, MOTHER, CHILD, GRANDFATHER, GRANDMOTHER, SIBLING, OTHER)
+-- 1. Family member title (FATHER, MOTHER, CHILD, GRANDFATHER, GRANDMOTHER, SIBLING, OTHER)
 alter table family_members
     add column family_title varchar(30) null after is_admin;
 
--- Seed sample titles for existing sample family members so testing works immediately
+-- Seed sample titles for sample family members so testing works immediately
 update family_members fm
 join users u on u.id = fm.user_id
 set fm.family_title = case
@@ -23,7 +16,7 @@ set fm.family_title = case
 end
 where fm.family_title is null;
 
--- 3. Allow multiple voters (Father, Mother, Creator) from the same family when a genealogy has 1 linked family
+-- 2. Allow multiple voters (Father, Mother, Creator) from the same family when a genealogy has 1 linked family
 alter table genealogy_vote_electorates
     add key idx_vote_electorate_vote (vote_id),
     drop index uk_vote_electorate_family,

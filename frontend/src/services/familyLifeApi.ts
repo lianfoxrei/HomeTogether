@@ -160,6 +160,8 @@ export interface FamilyTaskItem {
   description: string | null;
   assignedTo: number | null;
   assignedToName: string | null;
+  assignedToIds?: number[];
+  assignedToNames?: string[];
   createdBy: number;
   createdByName: string;
   dueAt: string | null;
@@ -517,11 +519,20 @@ export const calendarApi = {
 export const taskApi = {
   listTasks: (
     familyId: number,
-    params?: { status?: string; priority?: string; sortBy?: string; q?: string; page?: number; size?: number }
+    params?: {
+      status?: string;
+      priority?: string;
+      assignedToMe?: boolean;
+      sortBy?: string;
+      q?: string;
+      page?: number;
+      size?: number;
+    }
   ) => {
     const qs = new URLSearchParams();
     if (params?.status) qs.set('status', params.status);
     if (params?.priority) qs.set('priority', params.priority);
+    if (params?.assignedToMe) qs.set('assignedToMe', 'true');
     if (params?.sortBy) qs.set('sortBy', params.sortBy);
     if (params?.q) qs.set('q', params.q);
     qs.set('page', String(params?.page ?? 0));
@@ -541,6 +552,7 @@ export const taskApi = {
       title: string;
       description?: string | null;
       assignedTo?: number | null;
+      assignedToIds?: number[];
       dueAt?: string | null;
       priority?: string;
       important?: boolean;
@@ -558,6 +570,7 @@ export const taskApi = {
       title?: string;
       description?: string | null;
       assignedTo?: number | null;
+      assignedToIds?: number[];
       clearAssignee?: boolean;
       dueAt?: string | null;
       clearDueAt?: boolean;

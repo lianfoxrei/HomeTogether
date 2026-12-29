@@ -46,10 +46,29 @@ public class AuditService {
         entry.setAction(action);
         entry.setEntityType(entityType);
         entry.setEntityId(entityId);
-        entry.setBeforeData(beforeJson);
-        entry.setAfterData(afterJson);
+        entry.setBeforeData(normalizeJson(beforeJson));
+        entry.setAfterData(normalizeJson(afterJson));
         entry.setResult(result != null ? result : "SUCCESS");
         entry.setReason(reason);
         auditLogRepository.save(entry);
+    }
+
+    private String normalizeJson(String raw) {
+        if (raw == null) return null;
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) return null;
+        char first = trimmed.charAt(0);
+        if (first == '{' || first == '[' || first == '"'
+            || "true".equals(trimmed) || "false".equals(trimmed) || "null".equals(trimmed)
+            || trimmed.matches("^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$")) {
+            return trimmed;
+        }
+        String escaped = trimmed
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("\n", "\\n")
+            .replace("\r", "\\r")
+            .replace("\t", "\\t");
+        return "\"" + escaped + "\"";
     }
 }

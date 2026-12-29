@@ -56,16 +56,11 @@ Thumbs.db
 desktop.ini
 *.log
 
-# --- 7. AI Local Overrides & Graphify Temp Cache (keep AGENTS.md, .agents/skills/, graphify-out/GRAPH_REPORT.md, graph.json, graph.html) ---
+# --- 7. AI Local Overrides & Graphify Output (local-only, never push to GitHub) ---
 .claude/settings.local.json
 **/*mcp.json
 .agents/mcp_config.json
-graphify-out/.graphify_*
-graphify-out/cache/
-
-.agents/mcp_config.json
-graphify-out/.graphify_*
-graphify-out/cache/
+graphify-out/
 # Playwright MCP temp logs
 .playwright-mcp/
 

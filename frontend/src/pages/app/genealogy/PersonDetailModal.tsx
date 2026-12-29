@@ -5,7 +5,6 @@ import {
   Calendar,
   Camera,
   FileText,
-  GitMerge,
   Heart,
   MapPin,
   Pencil,
@@ -42,7 +41,7 @@ interface PersonDetailModalProps {
   onRequestDeletePerson: (p: PersonItem) => void;
   onRequestDeleteBranch: (p: PersonItem) => void;
   onRequestDeleteNote: (noteId: number) => void;
-  onMerged: () => Promise<void>;
+  onMerged?: () => Promise<void>;
 }
 
 export const PersonDetailModal: React.FC<PersonDetailModalProps> = ({
@@ -60,7 +59,6 @@ export const PersonDetailModal: React.FC<PersonDetailModalProps> = ({
   onRequestDeletePerson,
   onRequestDeleteBranch,
   onRequestDeleteNote,
-  onMerged,
 }) => {
   const { t } = useTranslation();
   const { push } = useToast();
@@ -73,6 +71,7 @@ export const PersonDetailModal: React.FC<PersonDetailModalProps> = ({
   const [alternateName, setAlternateName] = useState(person.alternateName || '');
   const [gender, setGender] = useState<string>(person.gender || 'UNKNOWN');
   const [birthOrder, setBirthOrder] = useState(person.birthOrder ? String(person.birthOrder) : '');
+  const [parentType, setParentType] = useState<'BIOLOGICAL' | 'ADOPTED' | 'OUT_OF_WEDLOCK'>('BIOLOGICAL');
   const [living, setLiving] = useState(person.living);
   const [birthDate, setBirthDate] = useState(person.birthDate || '');
   const [lunarBirthDate, setLunarBirthDate] = useState(person.lunarBirthDate || '');
@@ -86,10 +85,9 @@ export const PersonDetailModal: React.FC<PersonDetailModalProps> = ({
   const [address, setAddress] = useState(person.address || '');
   const [biography, setBiography] = useState(person.biography || '');
 
-  // Notes & Merge & Avatar URL
+  // Notes & Avatar URL
   const [noteTitle, setNoteTitle] = useState('');
   const [noteContent, setNoteContent] = useState('');
-  const [mergeTargetId, setMergeTargetId] = useState('');
   const [showAvatarUrlBox, setShowAvatarUrlBox] = useState(false);
   const [avatarUrlInput, setAvatarUrlInput] = useState('');
 
@@ -99,6 +97,9 @@ export const PersonDetailModal: React.FC<PersonDetailModalProps> = ({
     setAlternateName(person.alternateName || '');
     setGender(person.gender || 'UNKNOWN');
     setBirthOrder(person.birthOrder ? String(person.birthOrder) : '');
+    const incomingRel = relationships.find((r) => r.relationshipType === 'PARENT' && r.relatedPersonId === person.id);
+    const pt = incomingRel?.parentType?.toUpperCase();
+    setParentType(pt === 'ADOPTED' || pt === 'OUT_OF_WEDLOCK' ? pt : 'BIOLOGICAL');
     setLiving(person.living);
     setBirthDate(person.birthDate || '');
     setLunarBirthDate(person.lunarBirthDate || '');
@@ -111,18 +112,24 @@ export const PersonDetailModal: React.FC<PersonDetailModalProps> = ({
     setPhone(person.phone || '');
     setAddress(person.address || '');
     setBiography(person.biography || '');
-    setMergeTargetId('');
   }, [person]);
 
   const byId = (id: number) => allPersons.find((x) => x.id === id);
-  const parents = relationships
-    .filter((r) => r.relationshipType === 'PARENT' && r.relatedPersonId === person.id)
+  const parentRels = relationships.filter((r) => r.relationshipType === 'PARENT' && r.relatedPersonId === person.id);
+  const parents = parentRels
     .map((r) => byId(r.personId))
     .filter((x): x is PersonItem => !!x);
-  const children = relationships
-    .filter((r) => r.relationshipType === 'PARENT' && r.personId === person.id)
-    .map((r) => byId(r.relatedPersonId))
-    .filter((x): x is PersonItem => !!x);
+  const childRels = relationships.filter((r) => r.relationshipType === 'PARENT' && r.personId === person.id);
+  const children: Array<{ person: PersonItem; parentType: RelationshipItem['parentType'] }> = childRels
+    .map((r) => ({ person: byId(r.relatedPersonId), parentType: r.parentType }))
+    .filter((x): x is { person: PersonItem; parentType: RelationshipItem['parentType'] } => x.person !== undefined);
+  const currentParentType = parentRels[0]?.parentType?.toUpperCase() || 'BIOLOGICAL';
+  const formatParentType = (pt?: string | null) => {
+    const u = (pt || 'BIOLOGICAL').toUpperCase();
+    if (u === 'ADOPTED') return t('genealogy.childTypeAdopted');
+    if (u === 'OUT_OF_WEDLOCK') return t('genealogy.childTypeOutOfWedlock');
+    return t('genealogy.childTypeBiological');
+  };
   const spouses = relationships
     .filter((r) => r.relationshipType === 'SPOUSE' && (r.personId === person.id || r.relatedPersonId === person.id))
     .map((r) => byId(r.personId === person.id ? r.relatedPersonId : r.personId))
@@ -153,6 +160,19 @@ export const PersonDetailModal: React.FC<PersonDetailModalProps> = ({
         push('error', t('genealogy.validationBirthOrderRange'));
         return;
       }
+      if (parents.length > 0) {
+        const myParentIds = new Set(parents.map((x) => x.id));
+        const siblingIds = new Set(
+          relationships
+            .filter((r) => r.relationshipType === 'PARENT' && myParentIds.has(r.personId) && r.relatedPersonId !== person.id)
+            .map((r) => r.relatedPersonId)
+        );
+        const dup = allPersons.some((x) => siblingIds.has(x.id) && x.birthOrder === bo);
+        if (dup) {
+          push('error', t('apiErrors.birthOrderDuplicate', { n: bo }));
+          return;
+        }
+      }
     }
     if (phone.trim() && !/^[0-9+\-\s().]{7,20}$/.test(phone.trim())) {
       push('error', t('genealogy.validationPhoneInvalid'));
@@ -177,6 +197,7 @@ export const PersonDetailModal: React.FC<PersonDetailModalProps> = ({
         phone,
         address,
         biography,
+        parentType: parents.length > 0 ? parentType : undefined,
       });
       push('success', t('genealogy.personUpdated'));
       setEditing(false);
@@ -228,17 +249,6 @@ export const PersonDetailModal: React.FC<PersonDetailModalProps> = ({
       setNoteContent('');
       push('success', t('genealogy.noteAdded'));
       await onNotesChanged();
-    } catch (err) {
-      push('error', err instanceof Error ? err.message : t('common.errorGeneric'));
-    }
-  };
-
-  const handleMerge = async () => {
-    if (!mergeTargetId) return;
-    try {
-      await genealogyApi.mergePersons(genealogyId, { sourcePersonId: person.id, targetPersonId: Number(mergeTargetId) });
-      push('success', t('genealogy.personMerged'));
-      await onMerged();
     } catch (err) {
       push('error', err instanceof Error ? err.message : t('common.errorGeneric'));
     }
@@ -316,6 +326,11 @@ export const PersonDetailModal: React.FC<PersonDetailModalProps> = ({
                     {person.birthOrder === 1
                       ? t('genealogy.birthOrderFirst')
                       : t('genealogy.birthOrderN', { n: person.birthOrder })}
+                  </span>
+                )}
+                {parents.length > 0 && (
+                  <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-sky-700 dark:text-sky-300">
+                    {formatParentType(currentParentType)}
                   </span>
                 )}
               </div>
@@ -444,20 +459,48 @@ export const PersonDetailModal: React.FC<PersonDetailModalProps> = ({
                   ]}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    {t('genealogy.personBirthOrder')}
-                  </label>
-                  <input type="number" min={1} max={30} value={birthOrder} onChange={(e) => setBirthOrder(e.target.value)} placeholder="1, 2..." className="app-glass-input w-full rounded-xl px-3 py-2 text-xs" />
-                </div>
+              {parents.length > 0 || person.birthOrder != null ? (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        {t('genealogy.personBirthOrder')}
+                      </label>
+                      <input type="number" min={1} max={30} value={birthOrder} onChange={(e) => setBirthOrder(e.target.value)} placeholder="1, 2..." className="app-glass-input w-full rounded-xl px-3 py-2 text-xs" />
+                    </div>
+                    <div className="flex items-end pb-1">
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                        <input type="checkbox" checked={living} onChange={(e) => setLiving(e.target.checked)} className="h-4 w-4 rounded accent-emerald-600" />
+                        {t('genealogy.personLiving')}
+                      </label>
+                    </div>
+                  </div>
+                  {parents.length > 0 && (
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        {t('genealogy.childParentRelationLabel')}
+                      </label>
+                      <GlassSelect
+                        size="sm"
+                        value={parentType}
+                        onChange={(v) => setParentType(v as 'BIOLOGICAL' | 'ADOPTED' | 'OUT_OF_WEDLOCK')}
+                        options={[
+                          { value: 'BIOLOGICAL', label: t('genealogy.childTypeBiological') },
+                          { value: 'ADOPTED', label: t('genealogy.childTypeAdopted') },
+                          { value: 'OUT_OF_WEDLOCK', label: t('genealogy.childTypeOutOfWedlock') },
+                        ]}
+                      />
+                    </div>
+                  )}
+                </>
+              ) : (
                 <div className="flex items-end pb-1">
                   <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
                     <input type="checkbox" checked={living} onChange={(e) => setLiving(e.target.checked)} className="h-4 w-4 rounded accent-emerald-600" />
                     {t('genealogy.personLiving')}
                   </label>
                 </div>
-              </div>
+              )}
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
                   {t('genealogy.personBirthDateSolar')}
@@ -695,14 +738,15 @@ export const PersonDetailModal: React.FC<PersonDetailModalProps> = ({
                 {children.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-slate-500">{t('genealogy.childrenLabel')}:</span>
-                    {children.map((p) => (
+                    {children.map((c) => (
                       <button
-                        key={p.id}
+                        key={c.person.id}
                         type="button"
-                        onClick={() => onSelectOtherPerson(p)}
+                        onClick={() => onSelectOtherPerson(c.person)}
                         className="cursor-pointer rounded-full bg-sky-500/12 px-2.5 py-0.5 font-semibold text-sky-700 hover:bg-sky-500/20 dark:text-sky-300"
                       >
-                        {p.fullName}
+                        {c.person.fullName}
+                        <span className="ml-1 text-[10px] font-normal opacity-80">({formatParentType(c.parentType)})</span>
                       </button>
                     ))}
                   </div>
@@ -761,34 +805,7 @@ export const PersonDetailModal: React.FC<PersonDetailModalProps> = ({
               )}
             </div>
 
-            {/* Merge duplicate (OWNER / ADMIN) */}
-            {canDelete && allPersons.length > 1 && (
-              <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-3 dark:border-white/10">
-                <GitMerge className="h-4 w-4 text-amber-600" />
-                <div className="min-w-[180px] flex-1">
-                  <GlassSelect
-                    size="sm"
-                    value={mergeTargetId}
-                    onChange={setMergeTargetId}
-                    placeholder={t('genealogy.mergePlaceholder')}
-                    options={[
-                      { value: '', label: t('genealogy.mergePlaceholder') },
-                      ...allPersons
-                        .filter((x) => x.id !== person.id)
-                        .map((x) => ({ value: String(x.id), label: x.fullName })),
-                    ]}
-                  />
-                </div>
-                <button
-                  type="button"
-                  disabled={!mergeTargetId}
-                  onClick={() => void handleMerge()}
-                  className="cursor-pointer rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-45"
-                >
-                  {t('genealogy.mergeAction')}
-                </button>
-              </div>
-            )}
+            {/* Merge duplicate removed by product policy */}
           </div>
         )}
       </div>

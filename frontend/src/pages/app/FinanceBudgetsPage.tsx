@@ -24,6 +24,7 @@ import { GlassDatePicker } from '../../components/GlassDatePicker';
 import { CurrencyInput } from '../../components/CurrencyInput';
 import { ActivityLogButton } from '../../components/ActivityLogButton';
 import { PaginationBar } from '../../components/PaginationBar';
+import { AnimatedNumber } from '../../components/AnimatedNumber';
 
 const BUDGET_PAGE_SIZE = 10;
 
@@ -378,7 +379,7 @@ export const FinanceBudgetsPage: React.FC = () => {
               <span>{t('finance.activeBudgetOverview', 'Tổng quan ngân sách đang hiệu lực')}</span>
             </div>
             <p className="mt-2 text-3xl font-extrabold tracking-tight tabular-nums text-slate-900 sm:text-4xl dark:text-white">
-              {formatMoney(monthStats.totalLimit)}
+              <AnimatedNumber value={monthStats.totalLimit} formatter={formatMoney} />
             </p>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {t('finance.activeBudgetSummarySub', 'Tổng hạn mức của {{count}} ngân sách trong kỳ đang chọn', {
@@ -419,7 +420,7 @@ export const FinanceBudgetsPage: React.FC = () => {
               }`}
             >
               <span className="text-lg font-extrabold leading-none tabular-nums">
-                {formatUsagePct(monthStats.usagePct)}
+                <AnimatedNumber value={monthStats.usagePct} formatter={formatUsagePct} />
               </span>
               <span className="mt-1 text-[10px] font-medium text-slate-500 dark:text-slate-400">
                 {t('finance.usedLabel', 'đã sử dụng')}
@@ -500,7 +501,7 @@ export const FinanceBudgetsPage: React.FC = () => {
               {t('finance.totalBudgetLimit', 'Tổng hạn mức')}
             </p>
             <p className="mt-1 text-lg font-bold tabular-nums text-slate-900 dark:text-white">
-              {formatMoney(monthStats.totalLimit)}
+              <AnimatedNumber value={monthStats.totalLimit} formatter={formatMoney} />
             </p>
           </div>
           <div className="rounded-2xl border border-slate-900/[0.06] bg-white/55 px-4 py-3 dark:border-white/[0.07] dark:bg-white/[0.04]">
@@ -508,7 +509,7 @@ export const FinanceBudgetsPage: React.FC = () => {
               {t('finance.totalBudgetSpent', 'Đã sử dụng')}
             </p>
             <p className="mt-1 text-lg font-bold tabular-nums text-indigo-700 dark:text-indigo-300">
-              {formatMoney(monthStats.totalSpent)}
+              <AnimatedNumber value={monthStats.totalSpent} formatter={formatMoney} />
             </p>
           </div>
           <div className="rounded-2xl border border-slate-900/[0.06] bg-white/55 px-4 py-3 dark:border-white/[0.07] dark:bg-white/[0.04]">
@@ -522,7 +523,7 @@ export const FinanceBudgetsPage: React.FC = () => {
                   <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-rose-500" />
                 </span>
               )}
-              {monthStats.alertCount}
+              <AnimatedNumber value={monthStats.alertCount} />
             </p>
           </div>
         </div>
@@ -663,10 +664,10 @@ export const FinanceBudgetsPage: React.FC = () => {
                         </div>
                         <div className="mt-2.5 flex items-center justify-between text-xs tabular-nums">
                           <span className="font-semibold text-slate-700 dark:text-slate-200">
-                            {t('finance.spent')}: {formatMoney(b.spentAmount)}
+                            {t('finance.spent')}: <AnimatedNumber value={b.spentAmount} formatter={formatMoney} />
                           </span>
                           <span className="text-slate-500 dark:text-slate-400">
-                            {t('finance.limit')}: {formatMoney(b.limitAmount)}
+                            {t('finance.limit')}: <AnimatedNumber value={b.limitAmount} formatter={formatMoney} />
                           </span>
                         </div>
                         <p

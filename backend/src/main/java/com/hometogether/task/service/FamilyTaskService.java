@@ -87,21 +87,27 @@ public class FamilyTaskService {
         Set<Long> userIds = new HashSet<>();
         for (FamilyTask t : tasks) {
             userIds.add(t.getCreatedBy());
-            if (t.getAssignedTo() != null) userIds.add(t.getAssignedTo());
+            userIds.addAll(resolveAssigneeIds(t));
         }
         Map<Long, String> names = userRepository.findAllById(userIds).stream()
             .collect(Collectors.toMap(User::getId, User::getFullName));
 
         List<TaskItem> items = tasks.stream()
-            .map(t -> new TaskItem(
-                t.getId(), t.getTitle(), t.getDescription(),
-                t.getAssignedTo(), t.getAssignedTo() != null ? names.getOrDefault(t.getAssignedTo(), "") : null,
-                t.getCreatedBy(), names.getOrDefault(t.getCreatedBy(), ""),
-                t.getDueAt(), t.getStatus(), t.getPriority(), t.isImportant(),
-                t.getCompletedAt(), t.getCreatedAt(), t.getDeletedAt(),
-                isOverdue(t, now),
-                canEditTaskMeta(me, t)
-            ))
+            .map(t -> {
+                List<Long> ids = resolveAssigneeIds(t);
+                List<String> aNames = ids.stream().map(id -> names.getOrDefault(id, "")).filter(s -> !s.isBlank()).toList();
+                Long primary = ids.isEmpty() ? null : ids.get(0);
+                String primaryName = aNames.isEmpty() ? null : String.join(", ", aNames);
+                return new TaskItem(
+                    t.getId(), t.getTitle(), t.getDescription(),
+                    primary, primaryName, ids, aNames,
+                    t.getCreatedBy(), names.getOrDefault(t.getCreatedBy(), ""),
+                    t.getDueAt(), t.getStatus(), t.getPriority(), t.isImportant(),
+                    t.getCompletedAt(), t.getCreatedAt(), t.getDeletedAt(),
+                    isOverdue(t, now),
+                    canEditTaskMeta(me, t)
+                );
+            })
             .toList();
 
         return new PageResponse<>(items, result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
@@ -155,15 +161,17 @@ public class FamilyTaskService {
         if ("VIEWER".equals(me.getRole())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Viewers cannot create tasks.");
         }
-        if (req.assignedTo() != null) {
-            validateActiveAssignee(familyId, req.assignedTo());
+        List<Long> assigneeIds = normalizeAssigneeIds(req.assignedToIds(), req.assignedTo());
+        for (Long uid : assigneeIds) {
+            validateActiveAssignee(familyId, uid);
         }
 
         FamilyTask t = new FamilyTask();
         t.setFamilyId(familyId);
         t.setTitle(req.title().trim());
         t.setDescription(trimToNull(req.description()));
-        t.setAssignedTo(req.assignedTo());
+        t.setAssignedTo(assigneeIds.isEmpty() ? null : assigneeIds.get(0));
+        t.setAssigneeIdsJson(toAssigneeIdsJson(assigneeIds));
         t.setCreatedBy(currentUser.userId());
         t.setDueAt(req.dueAt());
         t.setStatus("TODO");
@@ -182,10 +190,11 @@ public class FamilyTaskService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Task not found."));
 
         boolean canEditMeta = canEditTaskMeta(me, t);
-        boolean isAssignee = !"VIEWER".equals(me.getRole()) && Objects.equals(t.getAssignedTo(), currentUser.userId());
+        boolean isAssignee = !"VIEWER".equals(me.getRole()) && resolveAssigneeIds(t).contains(currentUser.userId());
         boolean editingMeta = req.title() != null
             || req.description() != null
             || req.assignedTo() != null
+            || req.assignedToIds() != null
             || Boolean.TRUE.equals(req.clearAssignee())
             || req.dueAt() != null
             || Boolean.TRUE.equals(req.clearDueAt())
@@ -203,9 +212,16 @@ public class FamilyTaskService {
         if (req.description() != null) t.setDescription(trimToNull(req.description()));
         if (Boolean.TRUE.equals(req.clearAssignee())) {
             t.setAssignedTo(null);
+            t.setAssigneeIdsJson(null);
+        } else if (req.assignedToIds() != null) {
+            List<Long> ids = normalizeAssigneeIds(req.assignedToIds(), null);
+            for (Long uid : ids) validateActiveAssignee(familyId, uid);
+            t.setAssignedTo(ids.isEmpty() ? null : ids.get(0));
+            t.setAssigneeIdsJson(toAssigneeIdsJson(ids));
         } else if (req.assignedTo() != null) {
             validateActiveAssignee(familyId, req.assignedTo());
             t.setAssignedTo(req.assignedTo());
+            t.setAssigneeIdsJson(toAssigneeIdsJson(List.of(req.assignedTo())));
         }
         if (Boolean.TRUE.equals(req.clearDueAt())) {
             t.setDueAt(null);
@@ -255,18 +271,61 @@ public class FamilyTaskService {
     }
 
     private TaskItem toItem(FamilyTask t, FamilyMember me) {
-        String creatorName = userRepository.findById(t.getCreatedBy()).map(User::getFullName).orElse("");
-        String assigneeName = t.getAssignedTo() != null
-            ? userRepository.findById(t.getAssignedTo()).map(User::getFullName).orElse("")
-            : null;
+        List<Long> ids = resolveAssigneeIds(t);
+        Set<Long> lookup = new HashSet<>(ids);
+        lookup.add(t.getCreatedBy());
+        Map<Long, String> names = userRepository.findAllById(lookup).stream()
+            .collect(Collectors.toMap(User::getId, User::getFullName));
+        String creatorName = names.getOrDefault(t.getCreatedBy(), "");
+        List<String> aNames = ids.stream().map(id -> names.getOrDefault(id, "")).filter(s -> !s.isBlank()).toList();
+        Long primary = ids.isEmpty() ? null : ids.get(0);
+        String primaryName = aNames.isEmpty() ? null : String.join(", ", aNames);
         return new TaskItem(
             t.getId(), t.getTitle(), t.getDescription(),
-            t.getAssignedTo(), assigneeName, t.getCreatedBy(), creatorName,
+            primary, primaryName, ids, aNames,
+            t.getCreatedBy(), creatorName,
             t.getDueAt(), t.getStatus(), t.getPriority(), t.isImportant(),
             t.getCompletedAt(), t.getCreatedAt(), t.getDeletedAt(),
             isOverdue(t, Instant.now()),
             canEditTaskMeta(me, t)
         );
+    }
+
+    private List<Long> normalizeAssigneeIds(List<Long> multi, Long single) {
+        java.util.LinkedHashSet<Long> set = new java.util.LinkedHashSet<>();
+        if (multi != null) {
+            for (Long id : multi) {
+                if (id != null && id > 0) set.add(id);
+            }
+        } else if (single != null && single > 0) {
+            set.add(single);
+        }
+        return List.copyOf(set);
+    }
+
+    private String toAssigneeIdsJson(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) return null;
+        return "[" + ids.stream().map(String::valueOf).collect(Collectors.joining(",")) + "]";
+    }
+
+    private List<Long> resolveAssigneeIds(FamilyTask t) {
+        java.util.LinkedHashSet<Long> set = new java.util.LinkedHashSet<>();
+        String raw = t.getAssigneeIdsJson();
+        if (raw != null && !raw.isBlank()) {
+            String stripped = raw.replace("[", "").replace("]", "").trim();
+            if (!stripped.isEmpty()) {
+                for (String part : stripped.split(",")) {
+                    try {
+                        long id = Long.parseLong(part.trim());
+                        if (id > 0) set.add(id);
+                    } catch (NumberFormatException ignored) {}
+                }
+            }
+        }
+        if (set.isEmpty() && t.getAssignedTo() != null) {
+            set.add(t.getAssignedTo());
+        }
+        return List.copyOf(set);
     }
 
     private String normalizePriority(String raw) {

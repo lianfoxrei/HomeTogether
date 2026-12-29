@@ -39,13 +39,15 @@ public class FamilyTaskController {
         @RequestParam(required = false) String status,
         @RequestParam(required = false) String priority,
         @RequestParam(required = false) Long assigneeId,
+        @RequestParam(required = false) Boolean assignedToMe,
         @RequestParam(required = false) Instant dueBefore,
         @RequestParam(required = false) String q,
         @RequestParam(defaultValue = "DUE_ASC") String sortBy,
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "20") int size
     ) {
-        return taskService.listTasks(currentUser, familyId, status, priority, assigneeId, dueBefore, q, sortBy, page, size);
+        Long effectiveAssigneeId = Boolean.TRUE.equals(assignedToMe) ? currentUser.userId() : assigneeId;
+        return taskService.listTasks(currentUser, familyId, status, priority, effectiveAssigneeId, dueBefore, q, sortBy, page, size);
     }
 
     @GetMapping("/trash")

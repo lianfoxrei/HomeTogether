@@ -54,6 +54,9 @@ const RULES: Array<{ test: RegExp; key: string }> = [
   { test: /cloudinary|failed to upload media/i, key: 'apiErrors.mediaUploadFailed' },
 
   // Genealogy & Voting
+  { test: /only_new_unlinked_member/i, key: 'apiErrors.genealogyOnlyNewMember' },
+  { test: /same_or_higher_generation_parent/i, key: 'apiErrors.genealogyInvalidGenerationParent' },
+  { test: /different_generation_spouse/i, key: 'apiErrors.genealogyInvalidGenerationSpouse' },
   { test: /cycle|own ancestor|cannot be.*parent of/i, key: 'apiErrors.genealogyCycle' },
   { test: /cannot.*same person|merge a person into themselves/i, key: 'apiErrors.samePersonError' },
   { test: /already cast|already voted/i, key: 'apiErrors.alreadyVoted' },
@@ -77,6 +80,10 @@ export function localizeApiMessage(raw: string | undefined | null): string {
     return i18n.t('apiErrors.generic');
   }
   const msg = raw.trim();
+  const birthOrderDupMatch = msg.match(/^BIRTH_ORDER_DUPLICATE:(\d+)$/);
+  if (birthOrderDupMatch) {
+    return i18n.t('apiErrors.birthOrderDuplicate', { n: Number(birthOrderDupMatch[1]) });
+  }
   const catInUseMatch = msg.match(/^CATEGORY_IN_USE:(\d+):(\d+)$/);
   if (catInUseMatch) {
     const txCount = Number(catInUseMatch[1]);

@@ -15,6 +15,7 @@ import com.hometogether.genealogy.entity.GenealogyLinkRequest;
 import com.hometogether.genealogy.entity.GenealogyNote;
 import com.hometogether.genealogy.entity.GenealogyOwnerHistory;
 import com.hometogether.genealogy.entity.GenealogyPerson;
+import com.hometogether.genealogy.entity.GenealogyRelationship;
 import com.hometogether.genealogy.entity.GenealogyTrashItem;
 import com.hometogether.genealogy.repository.GenealogyEventRepository;
 import com.hometogether.genealogy.repository.GenealogyFamilyRepository;
@@ -22,6 +23,7 @@ import com.hometogether.genealogy.repository.GenealogyLinkRequestRepository;
 import com.hometogether.genealogy.repository.GenealogyNoteRepository;
 import com.hometogether.genealogy.repository.GenealogyOwnerHistoryRepository;
 import com.hometogether.genealogy.repository.GenealogyPersonRepository;
+import com.hometogether.genealogy.repository.GenealogyRelationshipRepository;
 import com.hometogether.genealogy.repository.GenealogyRepository;
 import com.hometogether.genealogy.repository.GenealogyTrashItemRepository;
 import com.hometogether.notification.service.NotificationService;
@@ -61,8 +63,19 @@ public class GenealogyGovernanceExtraService {
         @Size(max = 30) String phone,
         @Size(max = 255) String address,
         String biography,
-        Boolean living
-    ) {}
+        Boolean living,
+        String parentType
+    ) {
+        public UpdatePersonRequest(
+            String fullName, String alternateName, String gender, Integer birthOrder,
+            LocalDate birthDate, String lunarBirthDate, LocalDate deathDate, String lunarDeathDate,
+            String birthPlace, String deathPlace, String burialPlace,
+            String occupation, String phone, String address, String biography, Boolean living
+        ) {
+            this(fullName, alternateName, gender, birthOrder, birthDate, lunarBirthDate, deathDate, lunarDeathDate,
+                birthPlace, deathPlace, burialPlace, occupation, phone, address, biography, living, null);
+        }
+    }
 
     public record CreateGenealogyEventRequest(
         @NotBlank @Size(min = 1, max = 200) String title,
@@ -114,6 +127,9 @@ public class GenealogyGovernanceExtraService {
     @Autowired(required = false)
     private FamilyMemberRepository familyMemberRepository;
 
+    @Autowired(required = false)
+    private GenealogyRelationshipRepository relationshipRepository;
+
     public GenealogyGovernanceExtraService(
         GenealogyRepository genealogyRepository,
         GenealogyFamilyRepository genealogyFamilyRepository,
@@ -162,6 +178,50 @@ public class GenealogyGovernanceExtraService {
         Integer nextOrder = req.birthOrder() != null ? req.birthOrder() : p.getBirthOrder();
         String nextPhone = req.phone() != null ? req.phone() : p.getPhone();
         GenealogyService.validatePersonFields(nextBirth, nextDeath, nextOrder, nextPhone);
+
+        // Validate duplicate birthOrder among siblings sharing any parent
+        if (nextOrder != null && relationshipRepository != null) {
+            List<GenealogyRelationship> allRels = relationshipRepository.findAllByGenealogyIdAndDeletedAtIsNull(genealogyId);
+            List<Long> myParentIds = allRels.stream()
+                .filter(r -> "PARENT".equals(r.getRelationshipType()) && Objects.equals(r.getRelatedPersonId(), personId))
+                .map(GenealogyRelationship::getPersonId)
+                .distinct()
+                .toList();
+            if (!myParentIds.isEmpty()) {
+                List<Long> siblingIds = allRels.stream()
+                    .filter(r -> "PARENT".equals(r.getRelationshipType())
+                        && myParentIds.contains(r.getPersonId())
+                        && !Objects.equals(r.getRelatedPersonId(), personId))
+                    .map(GenealogyRelationship::getRelatedPersonId)
+                    .distinct()
+                    .toList();
+                if (!siblingIds.isEmpty()) {
+                    boolean dup = genealogyPersonRepository.findAllById(siblingIds).stream()
+                        .anyMatch(s -> s.getDeletedAt() == null && s.getMergedIntoPersonId() == null
+                            && Objects.equals(s.getBirthOrder(), nextOrder));
+                    if (dup) {
+                        throw new ResponseStatusException(HttpStatus.CONFLICT, "BIRTH_ORDER_DUPLICATE:" + nextOrder);
+                    }
+                }
+            }
+        }
+
+        // Update parent-child relationship type if provided
+        if (req.parentType() != null && !req.parentType().isBlank() && relationshipRepository != null) {
+            String normalizedPt = req.parentType().trim().toUpperCase();
+            if (!java.util.Set.of("BIOLOGICAL", "ADOPTED", "OUT_OF_WEDLOCK").contains(normalizedPt)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid parent-child relationship type.");
+            }
+            List<GenealogyRelationship> incoming = relationshipRepository.findAllByGenealogyIdAndDeletedAtIsNull(genealogyId).stream()
+                .filter(r -> "PARENT".equals(r.getRelationshipType()) && Objects.equals(r.getRelatedPersonId(), personId))
+                .toList();
+            for (GenealogyRelationship rel : incoming) {
+                rel.setParentType(normalizedPt);
+            }
+            if (!incoming.isEmpty()) {
+                relationshipRepository.saveAll(incoming);
+            }
+        }
 
         if (req.fullName() != null && !req.fullName().isBlank()) p.setFullName(req.fullName().trim());
         if (req.alternateName() != null) p.setAlternateName(req.alternateName().isBlank() ? null : req.alternateName().trim());

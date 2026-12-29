@@ -795,7 +795,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
                   <div className="flex justify-center">
                     <div
                       ref={googleBtnRef}
-                      className="inline-flex items-center justify-center overflow-hidden rounded-full ring-1 ring-slate-200/80 transition dark:bg-[#131314] dark:ring-white/15"
+                      className="inline-flex h-[40px] items-center justify-center overflow-hidden rounded-full ring-1 ring-slate-200/80 transition dark:bg-[#131314] dark:ring-white/15"
                     />
                   </div>
                 ) : (

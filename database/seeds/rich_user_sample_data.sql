@@ -1,5 +1,5 @@
 -- Rich user sample data for HomeTogether UAT testing
--- STRICTLY DOES NOT TOUCH the 3 System Admin accounts (admin@hometogether.vn, luyen28042006@gmail.com, lianfoxrei@gmail.com)
+-- Does NOT modify System Admin accounts (provisioned separately via .env).
 
 set @u_minh = (select id from users where email = 'minh.nguyen@hometogether.vn' limit 1);
 set @u_lan  = (select id from users where email = 'lan.tran@hometogether.vn' limit 1);

@@ -71,6 +71,10 @@ export function mountGoogleSignInButton(
         renderOpts[k] = k === 'locale' && typeof v === 'string' ? v.replace('-', '_') : v;
       }
     }
+    if (!renderOpts.width) {
+      const parentWidth = container.parentElement?.clientWidth ?? 340;
+      renderOpts.width = Math.min(380, Math.max(280, parentWidth - 8));
+    }
     window.google.accounts.id.renderButton(container, renderOpts);
   };
 

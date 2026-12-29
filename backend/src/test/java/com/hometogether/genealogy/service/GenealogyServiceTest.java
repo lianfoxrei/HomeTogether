@@ -233,4 +233,71 @@ class GenealogyServiceTest {
         List<GenealogySummary> result = service.listMyGenealogies(new CurrentUser(11L, "u@example.com", 1L), 6L);
         assertThat(result).isEmpty();
     }
+
+    @Test
+    void addParentChild_rejectsDuplicateBirthOrderWithExactNumber() {
+        when(genealogyRepository.findByIdAndStatusAndDeletedAtIsNull(10L, "ACTIVE")).thenReturn(Optional.of(genealogy));
+        when(genealogyFamilyRepository.findAllByGenealogyIdAndStatus(10L, "ACTIVE")).thenReturn(List.of(link));
+
+        GenealogyPerson parent = new GenealogyPerson();
+        ReflectionTestUtils.setField(parent, "id", 1L);
+        parent.setGender("MALE");
+
+        GenealogyPerson existingChild = new GenealogyPerson();
+        ReflectionTestUtils.setField(existingChild, "id", 2L);
+        existingChild.setBirthOrder(1);
+
+        GenealogyPerson newChild = new GenealogyPerson();
+        ReflectionTestUtils.setField(newChild, "id", 3L);
+        newChild.setBirthOrder(1);
+
+        GenealogyRelationship existingRel = new GenealogyRelationship();
+        existingRel.setPersonId(1L);
+        existingRel.setRelatedPersonId(2L);
+        existingRel.setRelationshipType("PARENT");
+
+        when(personRepository.findByIdAndGenealogyIdAndDeletedAtIsNull(1L, 10L)).thenReturn(Optional.of(parent));
+        when(personRepository.findByIdAndGenealogyIdAndDeletedAtIsNull(3L, 10L)).thenReturn(Optional.of(newChild));
+        when(relationshipRepository.findAllByGenealogyIdAndDeletedAtIsNull(10L)).thenReturn(List.of(existingRel));
+        when(personRepository.findAllById(List.of(2L))).thenReturn(List.of(existingChild));
+
+        assertThatThrownBy(() -> service.addParentChild(
+            new CurrentUser(1L, "o@example.com", 1L), 10L, new CreateParentChildRequest(1L, 3L, "OUT_OF_WEDLOCK")
+        ))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(e -> {
+                ResponseStatusException rse = (ResponseStatusException) e;
+                assertThat(rse.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                assertThat(rse.getReason()).isEqualTo("BIRTH_ORDER_DUPLICATE:1");
+            });
+    }
+
+    @Test
+    void addSpouse_rejectsTwoAlreadyLinkedPersons() {
+        when(genealogyRepository.findByIdAndStatusAndDeletedAtIsNull(10L, "ACTIVE")).thenReturn(Optional.of(genealogy));
+        when(genealogyFamilyRepository.findAllByGenealogyIdAndStatus(10L, "ACTIVE")).thenReturn(List.of(link));
+        when(personRepository.findByIdAndGenealogyIdAndDeletedAtIsNull(2L, 10L)).thenReturn(Optional.of(new GenealogyPerson()));
+        when(personRepository.findByIdAndGenealogyIdAndDeletedAtIsNull(3L, 10L)).thenReturn(Optional.of(new GenealogyPerson()));
+
+        GenealogyRelationship r1 = new GenealogyRelationship();
+        r1.setPersonId(1L);
+        r1.setRelatedPersonId(2L);
+        r1.setRelationshipType("PARENT");
+        GenealogyRelationship r2 = new GenealogyRelationship();
+        r2.setPersonId(1L);
+        r2.setRelatedPersonId(3L);
+        r2.setRelationshipType("PARENT");
+
+        when(relationshipRepository.findAllByGenealogyIdAndDeletedAtIsNull(10L)).thenReturn(List.of(r1, r2));
+
+        assertThatThrownBy(() -> service.addSpouse(
+            new CurrentUser(1L, "o@example.com", 1L), 10L, new CreateSpouseRequest(2L, 3L)
+        ))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(e -> {
+                ResponseStatusException rse = (ResponseStatusException) e;
+                assertThat(rse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                assertThat(rse.getReason()).isEqualTo("ONLY_NEW_UNLINKED_MEMBER");
+            });
+    }
 }
